@@ -1,0 +1,147 @@
+[
+  {
+    "id": "pipeline",
+    "domain": "Data pipeline failure",
+    "description": "A pipeline stage failed or was skipped because of upstream delivery or execution issues.",
+    "tools": [
+      "run",
+      "logs",
+      "manifest",
+      "metrics",
+      "observations",
+      "history"
+    ],
+    "mode": "native"
+  },
+  {
+    "id": "schema",
+    "domain": "Schema or data-contract change",
+    "description": "Observed schema differs from the expected contract.",
+    "tools": [
+      "config",
+      "metrics",
+      "source",
+      "changes",
+      "run",
+      "logs",
+      "code"
+    ],
+    "mode": "native"
+  },
+  {
+    "id": "sql",
+    "domain": "SQL or transformation error",
+    "description": "A transformation or query failed, requiring job history and code/configuration evidence.",
+    "tools": [
+      "run",
+      "logs",
+      "code",
+      "changes",
+      "observations",
+      "history"
+    ],
+    "mode": "structured"
+  },
+  {
+    "id": "cloud",
+    "domain": "Cloud service degradation or misconfiguration",
+    "description": "Provider status, configuration and observed service health need comparison.",
+    "tools": [
+      "observations",
+      "metrics",
+      "config",
+      "changes",
+      "logs",
+      "history"
+    ],
+    "mode": "structured"
+  },
+  {
+    "id": "access",
+    "domain": "Authentication, permission or connectivity",
+    "description": "Compare authorization or connectivity observations with access and dependency evidence.",
+    "tools": [
+      "observations",
+      "config",
+      "logs",
+      "changes",
+      "run",
+      "history"
+    ],
+    "mode": "structured"
+  },
+  {
+    "id": "infra",
+    "domain": "Infrastructure or configuration change",
+    "description": "Compare expected and observed settings and resource state around deployments.",
+    "tools": [
+      "observations",
+      "changes",
+      "config",
+      "metrics",
+      "logs",
+      "history"
+    ],
+    "mode": "structured"
+  },
+  {
+    "id": "dependency",
+    "domain": "API, rate limit or dependency failure",
+    "description": "Investigate dependency responses, availability and limits.",
+    "tools": [
+      "observations",
+      "metrics",
+      "logs",
+      "run",
+      "config",
+      "history"
+    ],
+    "mode": "structured"
+  },
+  {
+    "id": "quality",
+    "domain": "Data quality or unexpected source data",
+    "description": "Verify source counts, uniqueness, completeness and typed data constraints against the report.",
+    "tools": [
+      "source",
+      "manifest",
+      "metrics",
+      "config",
+      "run",
+      "logs"
+    ],
+    "mode": "native"
+  },
+  {
+    "id": "code",
+    "domain": "Framework or application-code defect",
+    "description": "Locate recent code changes and compare runtime error observations to code snapshots.",
+    "tools": [
+      "code",
+      "changes",
+      "logs",
+      "run",
+      "observations",
+      "history"
+    ],
+    "mode": "structured"
+  },
+  {
+    "id": "unknown",
+    "domain": "Unclassified",
+    "description": "Gather independent observations, timeline and dependencies. Do not invent missing evidence.",
+    "tools": [
+      "observations",
+      "logs",
+      "run",
+      "metrics",
+      "config",
+      "changes",
+      "manifest",
+      "source",
+      "code",
+      "history"
+    ],
+    "mode": "native"
+  }
+]

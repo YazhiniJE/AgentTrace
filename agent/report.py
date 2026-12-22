@@ -1,0 +1,77 @@
+"""Render the same JSON package as an expandable, static review page."""
+import json
+from html import escape
+from pathlib import Path
+from uuid import uuid4
+
+
+def render(package):
+    def text(value):
+        return escape(str(value if value is not None else "Unknown"))
+
+    def links(ids):
+        return " ".join(f'<a href="#{text(e)}">{text(e)}</a>' for e in ids) or "No evidence retrieved"
+
+    def section(title, body):
+        return f"<details><summary>{text(title)}</summary>{body}</details>"
+
+    def items(xs, formatter):
+        return "<ul>"+"".join("<li>"+formatter(x)+"</li>" for x in xs)+"</ul>" if xs else "<p>None recorded.</p>"
+
+    d=package["diagnosis"]
+    incidents=package["incident"]
+    evidence="".join(f'<article id="{text(e["id"])}"><h3>{text(e["id"])} · {text(e["source"])} · record {e["record"]}</h3>'
+                     f'<p class="muted">Source SHA-256: {text(e["sha256"])}</p>'
+                     f'<pre>{text(json.dumps(e["data"],indent=2,ensure_ascii=False))}</pre></article>'
+                     for e in package["evidence"])
+    summary=f"""
+    <div class="top"><span>LEVEL 01 · DIAGNOSIS</span><span>{text(package["review"]["status"].replace("_"," "))}</span></div>
+    <h1>Incident investigation</h1>
+    <div class="cards"><div><small>Decision</small><b>{text(package["decision"].replace("_"," "))}</b></div>
+    <div><small>Severity</small><b>{text(package["severity"])}</b></div><div><small>Confidence</small><b>{text(d["confidence"])}</b></div></div>
+    <section><h2>What went wrong</h2><p class="lead">{text(d["what_went_wrong"])}</p><p>{links(d["evidence_ids"])}</p>
+    <div class="cols"><div><small>Signal component</small><b>{text(incidents["affected_component"])}</b></div>
+    <div><small>First affected component</small><b>{text(d["first_affected_component"])}</b></div>
+    <div><small>Failure domain</small><b>{text(d["domain"])}</b></div></div>
+    <p>{text(package["severity_justification"]["claim"])} · {links(package["severity_justification"]["evidence_ids"])}</p></section>
+    <section><h2>What remains unknown</h2>{items(d["missing_evidence"],text)}</section>
+    <p class="gate">Read-only investigation · no changes applied · remediation is outside Level 01.</p>"""
+    sections=[
+        section("Abnormal signals",items(incidents["signals"],lambda a:text(a.get("metric","unknown_signal")) + " · observed " + text(a.get("observed"))+" · expected "+text(a.get("expected")))+"<p>"+links(incidents["evidence_ids"])+"</p>"),
+        section("Causal chain",items(d["causal_chain"],lambda c:text(c["claim"])+" — "+links(c["evidence_ids"]))),
+        section("Timeline",items(package["timeline"],lambda t:text(t["timestamp"])+" · "+text(t["component"])+" · "+text(t["event"])+" — "+links(t["evidence_ids"]))),
+        section("Hypotheses",items(package["hypotheses"],lambda h:"<b>"+text(h["status"])+"</b> — "+text(h["hypothesis"])+" · "+links(h["evidence_ids"]))),
+        section("Dependency and potential impact",f"<p>Upstream: {text(', '.join(package['dependencies']['upstream_of_signal']))}</p><p>Potential downstream: {text(', '.join(package['dependencies']['potential_downstream_of_first_component']))}</p><p>{text(package['dependencies']['note'])} · {links(package['dependencies']['evidence_ids'])}</p>"),
+        section("Evidence ledger",evidence or "<p>No evidence retrieved.</p>"),
+        section("Guardrails and usage","<pre>"+text(json.dumps({"guardrails":package["guardrails"],"usage":package["usage"]},indent=2))+"</pre>"),
+        section("Auditable execution trace","<pre>"+text(json.dumps(package["trace"],indent=2))+"</pre>"),
+    ]
+    return """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Incident investigation</title><style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#eef2f6;color:#162a3b;margin:0}
+main{max-width:1040px;margin:auto;padding:32px}h1{font-size:32px;margin:12px 0 22px}h2{font-size:19px;margin:0 0 14px}
+.top{display:flex;justify-content:space-between;gap:16px;color:#4b6176;font-size:12px;text-transform:uppercase;letter-spacing:.8px}
+.cards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.cards div,section,details{background:white;border:1px solid #d7e0e8;border-radius:12px;padding:18px;margin-bottom:14px}
+small{display:block;color:#4b6176}b{display:block;margin-top:5px}.lead{font-size:20px;font-weight:600}.muted{font-size:12px;color:#526477}
+details summary{font-weight:650;cursor:pointer}details article{border-top:1px solid #d7e0e8;padding-top:10px}
+pre{background:#f2f5f8;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:6px}
+a{color:#12668a}li{margin:8px 0}p{line-height:1.55}.gate{border-left:4px solid #0d7281;padding:10px 14px;background:#dcefed}
+@media(max-width:600px){main{padding:18px}.top{flex-direction:column}}
+</style></head><body><main>"""+summary+"".join(sections)+"</main></body></html>"
+
+
+def save(package, output, bundle):
+    root=Path(output).resolve()
+    source=Path(bundle).resolve()
+    if root == source or root.is_relative_to(source) or ((source.parent/"warehouse.sqlite3").exists() and root.is_relative_to(source.parent)):
+        raise ValueError("Report output must be outside the incident bundle/session")
+    root.mkdir(parents=True,exist_ok=True)
+    destination=root/("diagnosis-"+uuid4().hex[:12])
+    destination.mkdir(exist_ok=False)
+    (destination/"diagnosis.json").write_text(json.dumps(package,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
+    (destination/"review.html").write_text(render(package),encoding="utf-8")
+    (destination/"trace.json").write_text(json.dumps(package["trace"],indent=2)+"\n",encoding="utf-8")
+    (destination/"usage.json").write_text(json.dumps(package["usage"],indent=2)+"\n",encoding="utf-8")
+    return destination

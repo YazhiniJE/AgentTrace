@@ -224,3 +224,6 @@ __marimo__/
 
 # Generated data platform sessions
 /runtime/
+
+# Generated incident review packages
+/reports/
