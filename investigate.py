@@ -4,7 +4,7 @@ import json
 import time
 from pathlib import Path
 
-from agent.workflow import investigate
+from agent.cli import add_model_flags, run_investigation
 from agent.report import save
 
 ROOT=Path(__file__).resolve().parent
@@ -20,9 +20,12 @@ def latest_bundle(runtime):
 
 
 def process(bundle,args):
-    package=investigate(bundle,args.alert_id,args.model,args.max_calls,args.seconds)
+    package=run_investigation(bundle,args,args.alert_id,args.max_calls,args.seconds)
     path=save(package,args.output,bundle)
     print(f"{package['decision']} | severity={package['severity']} | confidence={package['diagnosis']['confidence']}",flush=True)
+    print("Investigation mode:",package["usage"]["mode"],flush=True)
+    if "confidence_score" in package["diagnosis"]:
+        print("Evidence confidence score:",package["diagnosis"]["confidence_score"],"/ 100",flush=True)
     print("Diagnosis:",package["diagnosis"]["what_went_wrong"],flush=True)
     print("Review:",path/"review.html",flush=True)
     return package
@@ -37,7 +40,7 @@ def main():
     p.add_argument("--runtime",type=Path,default=ROOT/"runtime")
     p.add_argument("--output",type=Path,default=ROOT/"reports")
     p.add_argument("--alert-id",help="Select a signal and its related alerts within the batch")
-    p.add_argument("--model",help="Optional downloaded local Ollama model (no cloud endpoint)")
+    add_model_flags(p)
     p.add_argument("--max-calls",type=int,default=16)
     p.add_argument("--seconds",type=float,default=60)
     args=p.parse_args()

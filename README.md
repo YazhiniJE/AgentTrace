@@ -328,3 +328,140 @@ python -m unittest discover -s tests -v
 ```
 
 See [DESIGN.md](DESIGN.md) for the architecture, guardrails, usage and limits.
+
+---
+
+## Milestone 3 — Full three-node LangGraph AI workflow
+
+This is the new Level 01 AI path. The original deterministic investigator
+remains available as a baseline; `--agent langgraph` enables LLM-generated
+hypotheses and LLM verification instead of merely choosing among predefined
+hypothesis statuses. **No Level 02 remediation or approval actions are added.**
+
+### Install and run (Windows / VS Code)
+
+From the repo root, with Python 3.12 recommended:
+
+```powershell
+python -m pip install -r requirements-ai.txt
+```
+
+There are only two direct dependencies, LangGraph and LangChain OpenAI.
+ChromaDB is not needed: the three tools query the current incident bundle
+directly. All evidence remains read-only.
+
+**Option 1: approved OpenAI API (requires an API key and API billing credits).**
+Only use an externally hosted model if the organizer/environment approves the
+provider and the evidence is approved to leave the environment. For our
+synthetic simulator, explicitly opt in. Enter the key locally and do not
+share it, commit it, or paste it into the chat.
+
+```powershell
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new("", (Read-Host "OpenAI API key" -AsSecureString)).Password
+python demo_level01.py --scenario schema --agent langgraph --provider openai --model gpt-4o --allow-external-model
+```
+
+API model availability depends on your API account; replace the model name
+with a compatible chat-completion model if needed. API billing is separate
+from a ChatGPT subscription. See the [OpenAI API quickstart](https://developers.openai.com/api/docs/quickstart).
+
+**Option 2: local model**, recommended for sensitive evidence. Install an
+approved local Ollama server, download an appropriate local model and start
+the server; `ollama list` shows the installed names. Use a model that responds
+reliably to JSON requests. Do not choose a cloud-backed Ollama tag.
+
+```powershell
+python demo_level01.py --scenario schema --agent langgraph --provider local --model YOUR_INSTALLED_MODEL
+```
+
+The local connection is fixed to loopback `127.0.0.1:11434/v1`, with proxies
+and redirects disabled. No actual local model or API key was available in the
+development environment. The graph and actual ChatOpenAI SDK request/response
+path were tested with scripted responses and a mocked HTTP transport; actual
+inference quality needs your model run.
+
+To investigate an alert from the dashboard:
+
+```powershell
+python investigate.py --latest --agent langgraph --provider openai --model gpt-4o --allow-external-model
+```
+
+To continuously investigate completed alert batches, use `--watch` instead of
+`--latest`. Use `--bundle PATH` for external normalized bundles. The
+`--allow-fallback` flag permits a clearly labelled deterministic fallback
+after a model request/JSON failure; otherwise a failed model call exits with
+a sanitized error. The default mode remains the offline deterministic baseline.
+
+### Exactly three graph nodes
+
+```text
+START
+  |
+Investigator: read alert, initial logs, metrics, manifest and schema
+  |
+Diagnostician (LLM): generate 2–4 testable hypotheses and request tools
+  |
+Verifier (LLM): fetch requested evidence, test competing hypotheses,
+                cite actual evidence; application scores coverage
+  |                                 |
+  | score >= 70 or retry used       | score < 70 and budget remains
+  v                                 |
+ END  <-----------------------------+ (one loop through Investigator)
+```
+
+The model generates novel hypothesis statements dynamically from safe
+structured evidence; it is not supplied with the simulator's selected
+scenario or the deterministic RCA. The detector's objective classification
+is retained and must agree with the model's classification before a
+high-confidence diagnosis can be shown. The three model-selectable tools are
+implemented in `agent/llm_tools.py`:
+
+| Tool | Read-only evidence |
+|---|---|
+| query_logs(service, time_range) | Current batch execution logs and run history |
+| get_recent_changes() | Recorded change events, code snapshot metadata, past incidents |
+| get_metrics(service) | Metrics, manifest, source schema/quality summary, report, typed observations |
+
+The current local adapter only supports the incident batch (time_range=batch);
+metrics are batch-level. Requests are validated against the three allowed tool
+names, known component IDs and bounded retrieval count. No arbitrary path,
+shell command, write, URL or operation can be expressed. Tool choices and returned
+evidence IDs are recorded in the chronological trace. This is a simple
+structured-JSON tool dispatch protocol rather than a native provider-specific
+function-calling loop.
+
+### Output and confidence
+
+The same JSON and HTML review outputs now include an evidence confidence
+score, the model-generated hypotheses and statuses, cited causal chain,
+actual model and token usage, graph rounds, prompts' hash and tool-call count.
+A reference must be an ID actually exposed in the verifier prompt. Root-cause
+claims without valid citations, valid component, competing-hypothesis review,
+or multiple corroborating evidence source files receive reduced confidence.
+Confidence is an evidence-coverage heuristic, **not a calibrated probability**.
+It does not prove that the LLM's claims are semantically entailed by citations.
+The verifier assesses support and the runtime checks citation identities.
+Below 70, a single additional investigation loop is allowed; afterwards,
+an uncertain result explicitly lists missing evidence rather than presenting
+a guessed root cause as fact. Maximum four model requests.
+
+Raw customer rows and free-form log/commit/code bodies remain suppressed;
+the model sees sanitized structured evidence and the evidence's record
+identities. Context is size-bounded and external tracing is disabled.
+Existing heuristic redaction is not certified data-loss prevention; approve
+and sanitize incident bundles upstream. This project continues to use
+synthetic incidents and normalized evidence adapters, not live enterprise
+connectors. No actual Git commit is fabricated: a synthetic source-contract
+change has a recorded change event, not an invented commit hash.
+
+### Run all regression tests
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+With the AI requirements installed the suite includes graph execution,
+model-selected reads, one low-confidence retry, citation rejection, redaction,
+external authorization, fallback, healthy false alarm and actual LangChain
+HTTP serialization through a mocked transport. Without the optional
+dependencies, AI-only tests are skipped; the baseline still works.

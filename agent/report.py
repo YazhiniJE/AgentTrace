@@ -24,12 +24,16 @@ def render(package):
                      f'<p class="muted">Source SHA-256: {text(e["sha256"])}</p>'
                      f'<pre>{text(json.dumps(e["data"],indent=2,ensure_ascii=False))}</pre></article>'
                      for e in package["evidence"])
+    confidence_label = d["confidence"]
+    if "confidence_score" in d:
+        confidence_label += f" ({d['confidence_score']}/100)"
+    tentative = ("<p>Tentative hypothesis: "+text(d["tentative_cause"])+"</p>") if d.get("tentative_cause") else ""
     summary=f"""
     <div class="top"><span>LEVEL 01 · DIAGNOSIS</span><span>{text(package["review"]["status"].replace("_"," "))}</span></div>
     <h1>Incident investigation</h1>
     <div class="cards"><div><small>Decision</small><b>{text(package["decision"].replace("_"," "))}</b></div>
-    <div><small>Severity</small><b>{text(package["severity"])}</b></div><div><small>Confidence</small><b>{text(d["confidence"])}</b></div></div>
-    <section><h2>What went wrong</h2><p class="lead">{text(d["what_went_wrong"])}</p><p>{links(d["evidence_ids"])}</p>
+    <div><small>Severity</small><b>{text(package["severity"])}</b></div><div><small>Confidence</small><b>{text(confidence_label)}</b></div></div>
+    <section><h2>What went wrong</h2><p class="lead">{text(d["what_went_wrong"])}</p><p>{links(d["evidence_ids"])}</p>{tentative}
     <div class="cols"><div><small>Signal component</small><b>{text(incidents["affected_component"])}</b></div>
     <div><small>First affected component</small><b>{text(d["first_affected_component"])}</b></div>
     <div><small>Failure domain</small><b>{text(d["domain"])}</b></div></div>

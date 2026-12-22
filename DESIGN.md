@@ -112,3 +112,35 @@ no third-party dependency licensing requirement.
 - Budget is checked between operations; it is not a hardened process sandbox
   or a strict kill-time limit. The local dashboard is a demonstration, not
   multi-user production infrastructure.
+
+## Milestone 3 update: LLM-generated hypotheses and LangGraph verification
+
+The new `--agent langgraph` route supersedes the earlier optional query-planner
+as the primary AI mode while preserving deterministic baseline behavior.
+`agent/llm_graph.py` compiles three LangGraph nodes: Investigator reads initial
+evidence through the allowlisted tool facade, Diagnostician calls a configured
+chat model to produce 2–4 new testable hypotheses and structured tool requests,
+Verifier executes those read-only requests and separately asks the model to
+assess candidate evidence and produce a cited causal chain. The runtime checks
+citation IDs against the exact sanitized records presented, requires evidence
+from multiple files, checks the affected component, compares the model's
+classification to objective detector evidence, and derives a heuristic
+0–100 score. A score below 70 permits one graph loop. A low-confidence final
+result abstains from asserting a definitive cause and records evidence gaps.
+No known root-cause answers or scenario selection are supplied to the LLM.
+The output includes chronological graph nodes, evidence requests and returns,
+candidate hypotheses and verdicts, prompt digest, actual model identifier,
+provider token counts when returned, dependency versions and wall time.
+
+Three tools only: query_logs (batch execution logs and run history),
+get_recent_changes (recorded change events and optional code/history metadata)
+and get_metrics (observed metrics, source manifest, schema/quality summary,
+report and typed observations). LangChain OpenAI uses fixed local Ollama or
+explicitly opted-in OpenAI API endpoints. It suppresses free-form evidence,
+masks configured sensitive fields, disables tracing, proxies and redirects,
+rejects invalid tool/argument requests, bounds prompt size and never applies
+actions. The source code, configuration and incident evidence remain read-only.
+The external mode requires approved evidence and user-provided API credentials
+in the local environment. Actual language-model inference was not verified
+in development; real graph and client tests use mocked model responses.
+Citations are mechanically validated, not formal proofs of entailment.
