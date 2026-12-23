@@ -247,3 +247,14 @@ class PhaseOne(unittest.TestCase):
         self.alerts.write_text("{")
         with self.assertRaises(ValueError):
             investigate_llm(self.bundle,"local-test",llm=model)
+
+    @unittest.skipUnless(HAS_AI, "AI dependencies required")
+    def test_graph_conflict_overrides_scripted_diagnosis(self):
+        from agent.llm_graph import investigate_llm
+        with (self.bundle/"logs.jsonl").open("a", encoding="utf-8") as logs:
+            logs.write(json.dumps(dict(component="orders_source", event="delivery_status",
+                                       file_present=False))+"\n")
+        result = investigate_llm(self.bundle, "local-test", llm=ScriptedModel(schema_response))
+        self.assertTrue(result["conflicts"])
+        self.assertIsNone(result["diagnosis"]["first_affected_component"])
+        self.assertLess(result["diagnosis"]["confidence_score"], 70)

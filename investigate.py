@@ -39,6 +39,8 @@ def process(bundle,args):
     if "confidence_score" in package["diagnosis"]:
         print("Evidence confidence score:",package["diagnosis"]["confidence_score"],"/ 100",flush=True)
     print("Diagnosis:",package["diagnosis"]["what_went_wrong"],flush=True)
+    for conflict in package.get("conflicts", []):
+        print("Conflict:", conflict["claim"], "| Check:", conflict["verify"], flush=True)
     print("Review:",path/"review.html",flush=True)
     return package
 

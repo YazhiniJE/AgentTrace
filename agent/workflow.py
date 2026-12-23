@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .evidence import EvidenceStore, FILES, instant
 from .measurements import supported_measurements
+from .conflicts import check
 from .planner import LocalPlanner
 
 PLAYBOOK_PATH = Path(__file__).with_name("playbooks.json")
@@ -161,6 +162,9 @@ def hypotheses(store, selected):
         confirmed = failed and relevant and bool(source) and bool(failure_logs) and contract_stage
         change = store.data("changes")
         change_record = next((x for x in change if x.get("previous_version") != x.get("current_version")
+                              and x.get("component") in {n.get("id") for n in config.get("components",[]) if n.get("kind")=="source"}
+                              and x.get("timestamp") and run.get("started_at") and run.get("ended_at")
+                              and instant(run["started_at"]) <= instant(x["timestamp"]) <= instant(run["ended_at"])
                               and x.get("current_version") == manifest.get("schema_version")
                               and x.get("event") == "source_contract_version_changed"), None)
         why = "Delivered data lacks required schema fields: " + ", ".join(mismatch)
@@ -282,13 +286,14 @@ def report_for(store, selected, hypotheses_, planner, loop_trace, elapsed):
     affected = selected[0]["data"].get("component") if selected else None
     supported = sorted((h for h in hypotheses_ if h["status"]=="supported"),key=lambda x:-x["strength"])
     tied = len(supported)>1 and supported[0]["strength"]==supported[1]["strength"]
-    best = supported[0] if supported and not tied else None
+    conflicts = check(store, supported) if selected else []
+    best = supported[0] if supported and not conflicts else None
     demand = best and best["id"]=="demand"
     if not selected:
         decision = "no_signal"
     elif demand:
         decision = "technical_false_alarm"
-    elif best or (run.get("status")=="FAILED" and metrics.get("fresh") is False) or (
+    elif best or any(c["kind"] in ("count", "freshness") for c in conflicts) or (run.get("status")=="FAILED" and metrics.get("fresh") is False) or (
         metrics.get("fresh") is True and isinstance(metrics.get("report_rows"),int)
         and isinstance(store.first("manifest").get("expected_rows"),int)
         and metrics["report_rows"] != store.first("manifest")["expected_rows"]):
@@ -330,6 +335,7 @@ def report_for(store, selected, hypotheses_, planner, loop_trace, elapsed):
             chain.append({"claim":"Downstream monitor raised the selected abnormal signal(s)","evidence_ids":refs_alert})
     confidence = "high" if best and best["strength"]==3 else "medium" if best and best["strength"]==2 else "low"
     missing = [] if best and confidence=="high" else list(best["missing_evidence"] if best else ["Discriminating evidence for a single root cause"])
+    missing.extend(c["verify"] for c in conflicts)
     if tied:
         missing.append("Resolve competing supported explanations; no unique cause selected")
     for kind, items in store.retrieved.items():
@@ -348,7 +354,7 @@ def report_for(store, selected, hypotheses_, planner, loop_trace, elapsed):
     usage.update({"tool_calls":store.calls,"wall_seconds":round(elapsed,3),
                   "playbook_sha256":hashlib.sha256(PLAYBOOK_PATH.read_bytes()).hexdigest()})
     return {
-        "schema_version":1,"level":"01","decision":decision,"severity":severity,
+        "conflicts":conflicts, "schema_version":1,"level":"01","decision":decision,"severity":severity,
         "severity_justification":{"claim":severity_reason,"evidence_ids":ref("config","run","metrics","manifest")},
         "incident":{"affected_component":affected,"signals":[a["data"] for a in selected],
                     "evidence_ids":refs_alert},

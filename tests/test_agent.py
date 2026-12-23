@@ -113,12 +113,12 @@ class AgentTests(unittest.TestCase):
         put("alerts.json",[{"alert_id":"x","component":"forecast","metric":"freshness"}])
         put("platform.json",{"expected_schema":["device","measurement"],
                              "dependencies":[{"upstream":"aggregate","downstream":"forecast"}],
-                             "components":[{"id":"forecast","criticality":"high"}],
+                             "components":[{"id":"forecast","criticality":"high"},{"id":"aggregate","kind":"source"}],
                              "sla":{"report_must_match_latest_batch":True}})
-        put("run.json",{"status":"FAILED","steps":[{"component":"aggregate","status":"FAILED"}]})
+        put("run.json",{"status":"FAILED","started_at":"2026-01-01T10:00:00Z","ended_at":"2026-01-01T10:02:00Z","steps":[{"component":"aggregate","status":"FAILED"}]})
         put("metrics.json",{"fresh":False,"actual_columns":["device","reading"]})
         put("source_manifest.json",{"expected_rows":1,"schema_version":2})
-        put("changes.json",[{"event":"source_contract_version_changed","previous_version":1,"current_version":2}])
+        put("changes.json",[{"component":"aggregate","timestamp":"2026-01-01T10:01:00Z","event":"source_contract_version_changed","previous_version":1,"current_version":2}])
         (root/"source.csv").write_text("device,reading\nx,100\n")
         (root/"logs.jsonl").write_text("\n".join(json.dumps(x) for x in [
             {"event":"started","component":"aggregate","expected_columns":["device","measurement"]},

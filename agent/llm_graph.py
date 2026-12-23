@@ -366,7 +366,11 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
             payload,visible=context(store,selected,state["hypotheses"],visible_rows=tools.visible.values())
             raw=client.call(VERIFIER_PROMPT,payload)
             result=assess(raw,state["hypotheses"],visible,store,tools)
-            detector=report_for(store,selected,structural_hypotheses(store,selected),client,store.trace,time.monotonic()-started)["decision"]
+            assessment=report_for(store,selected,structural_hypotheses(store,selected),client,store.trace,time.monotonic()-started)
+            detector = assessment["decision"]
+            if assessment["conflicts"]:
+                result["score"] = min(result["score"], 60)
+                result["missing_evidence"].extend(c["verify"] for c in assessment["conflicts"])
             if detector=="insufficient_evidence" or result["model_decision"]!=detector:
                 result["score"]=min(result["score"],60)
                 result["missing_evidence"].append("Reconcile model classification with independent incident validation")
@@ -406,7 +410,11 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
                    "evidence_ids":chosen["evidence_ids"] if chosen else [],
                    "causal_chain":result["causal_chain"] if grounded else [],
                    "missing_evidence":result["missing_evidence"] or ([] if grounded else ["Further corroboration required"])}
-        baseline["diagnosis"]=diagnosis
+        if not baseline["conflicts"]:
+            baseline["diagnosis"]=diagnosis
+        else:
+            grounded = False
+            baseline["diagnosis"]["confidence_score"] = min(score, 60)
         baseline["model_classification"]=result["model_decision"]
         baseline["dependencies"]["potential_downstream_of_first_component"]=reachable(
             store.first("config").get("dependencies",[]),diagnosis["first_affected_component"],"downstream") if grounded else []

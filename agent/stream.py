@@ -51,6 +51,13 @@ def convert(snapshot):
         "run": project("run", dict(batch_id=batch, ended_at=end.isoformat(), status=status, steps=steps)),
         "alerts": [project("alerts", alert)] if breached else [],
     }
+    for kind in ("metrics", "manifest"):
+        if kind in snapshot:
+            record = snapshot[kind]
+            if record.get("batch_id", batch) != batch:
+                raise ValueError("Unrelated aggregate")
+            data[kind] = project(kind, dict(record, batch_id=batch))
+    data["config"]["sla"] = project("sla", snapshot.get("sla", {}))
     for kind in ("logs", "observations", "changes", "code"):
         records = snapshot.get(kind, [])
         if not isinstance(records, list) or len(records) > MAX_RECORDS:

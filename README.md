@@ -510,3 +510,22 @@ model-selected reads, one low-confidence retry, citation rejection, redaction,
 external authorization, fallback, healthy false alarm and actual LangChain
 HTTP serialization through a mocked transport. Without the optional
 dependencies, AI-only tests are skipped; the baseline still works.
+
+## Counterfactual replay and conflicting evidence
+
+Run these commands from the repository root. They use local synthetic data.
+
+```bash
+python demo_replay.py
+python demo_replay.py --pool 0
+python demo_replay.py --release 3 --gateway 200
+python investigate.py --stream < examples/conflict.jsonl
+```
+
+For the last command in PowerShell use `Get-Content examples/conflict.jsonl | python investigate.py --stream`.
+
+The first three commands investigate a synthetic feed publication and then run a separate offline experiment. The experiment reconstructs settings from the projected evidence, verifies the observed and healthy controls, then resets every subset of changed settings against the same two input rows. Each trial starts fresh. The gateway, release compatibility and connection pool are simulated. Publication uses in-memory SQLite. Defaults model a benign release and pool change plus a rejected request. Setting pool to zero introduces a second blocker. Release 3 models incompatibility. The report lists every trial and the sets of resets for which no smaller subset restored output. Replay is specific to this workload. It cannot prove production causality or change a live system. The agent has no intervention tool.
+
+The last command demonstrates a successful scheduler run with stale output and zero of 10,000 required rows. Stream snapshots may supply metrics, manifest and sla objects using the existing evidence fields. Only declare record_count_must_match_source_manifest when the transformation preserves row count. The check does not assume aggregations preserve input count.
+
+Investigation checks scoped evidence for contradictory delivery records, step/log disagreements, simultaneous measurement discrepancies, output inconsistencies and competing supported explanations. JSON conflicts and HTML reviews show evidence links and follow-up checks. The investigator withholds a unique cause and lowers confidence when a conflict remains. Logs may describe a successful retry, so a disagreement requires review. The check operates on available records within one investigation. It does not assign trust scores to providers or reconcile attempts across windows.
