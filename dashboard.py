@@ -1,5 +1,6 @@
 """Read-only local dashboard + JSON endpoint; no framework installation needed."""
 from html import escape
+from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -58,12 +59,13 @@ def render(data):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path not in ("/", "/api/latest"):
+        path = urlsplit(self.path).path
+        if path not in ("/", "/api/latest"):
             self.send_error(404)
             return
         try:
             data = latest()
-            if self.path == "/api/latest":
+            if path == "/api/latest":
                 body = json.dumps(data).encode("utf-8")
                 content_type = "application/json"
             else:
