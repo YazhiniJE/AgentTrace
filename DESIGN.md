@@ -144,3 +144,24 @@ The external mode requires approved evidence and user-provided API credentials
 in the local environment. Actual language-model inference was not verified
 in development; real graph and client tests use mocked model responses.
 Citations are mechanically validated, not formal proofs of entailment.
+
+
+## Phase 1 evidence boundaries
+
+The CLI and dashboard share the bounded pointer reader and EvidenceStore.
+The monitor publishes batch IDs on alerts. Both investigators read validated
+alerts, topology and run metadata before selection. Selection prunes the cached
+records, flags and trace references, then filters future reads before they enter
+model context or reports. Only a compatible run with related execution steps
+can supply batch aggregates. Ambiguous mixed runs may lose useful evidence.
+The 15-minute correlation window is a local demo policy, not a guarantee of
+causality. Use separate bundles when IDs, timing or ownership are unclear.
+
+The field schemas in agent/evidence.py define permitted source and nested
+record shapes. CSV constraints stay internal to the reader. Unknown keys,
+message bodies and arbitrary comparison strings are excluded. Only normalized
+technical identifiers, typed facts and selected comparison states are supported.
+Model-generated narrative still uses heuristic redaction. No semantic DLP or
+hostile concurrent filesystem isolation is guaranteed. Use immutable read-only
+input mounts and trusted technical naming conventions. The dashboard still
+binds to loopback and does not initiate investigations or changes.

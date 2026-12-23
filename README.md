@@ -255,8 +255,37 @@ record numbers, SHA-256 hashes and sanitized structured values.
 An input adapter is needed if an organizer's bundle uses a different format.
 Normalize it into the documented filenames and shapes; do not include the
 known root cause or simulator scenario. The native demo formats are visible
-in the per-batch files described above. Files may be absent: the agent reports
-missing evidence and avoids a confident answer.
+in the per-batch files described above. The alert file is required. Other evidence may be absent and can reduce coverage.
+
+#### Phase 1 input and isolation contract
+
+Supply `alerts.json` as an array of up to 250 objects, each with a nonempty
+technical `alert_id` and `component`. Only a valid empty array means no signal.
+Missing, malformed, oversized, ambiguous or unsafe alert inputs raise a validation
+error. Identical records collapse. Reusing an ID with different content invalidates
+the batch. The watcher polls every two seconds and reports three failed attempts
+per run directory before skipping it for this process. After correction, replay
+with `python investigate.py --bundle PATH`.
+
+Use `--alert-id X` to choose the anchor. Without it, the first alert is used.
+Provide matching `batch_id`, `run_id`, `execution_id`, `incident_id` and ISO
+`timestamp` wherever available. Grouping requires matching identifier values and
+presence, matching timestamp presence, a 15-minute window around the anchor,
+and the same component or a directed upstream/downstream relationship.
+Naive times are treated as UTC. Split long or independent executions into separate
+bundles. The watcher processes the default group unless an ID is supplied.
+
+Use technical identifiers of 1-120 ASCII letters, digits, underscores, dots,
+hyphens or colons, starting with a letter, digit or underscore. Never encode
+personal data or credentials in IDs, schema names, labels or measurements.
+The reader projects known fields per source, removes unknown nested fields,
+keeps typed observations and CSV summaries, and drops raw message bodies.
+Some sensitive-looking identifiers are rejected. Use anonymous technical aliases.
+Only use approved synthetic or upstream-sanitized inputs. This filter cannot
+identify every secret disguised as an allowed value. Dashboard responses expose
+sanitized batch state, while investigation packages are scoped to one alert group.
+Files including the latest pointer must be regular, single-link files up to
+1,000,000 bytes. Linked directories and traversal pointers are unsupported.
 
 For heterogeneous incidents, `observations.json` can contain independent
 typed observations from provider metrics, configuration, history, logs or

@@ -1,6 +1,6 @@
 """Level 01 CLI: investigate a completed bundle or the local live monitor."""
 import argparse
-import json
+from agent.evidence import EvidenceStore, latest_bundle, directory
 import time
 from pathlib import Path
 
@@ -10,13 +10,25 @@ from agent.report import save
 ROOT=Path(__file__).resolve().parent
 
 
-def latest_bundle(runtime):
-    root=Path(runtime).resolve()
-    pointer=json.loads((root/"latest.json").read_text(encoding="utf-8"))
-    run=(root/pointer["session"]/pointer["run"]).resolve()
-    if not run.is_relative_to(root) or not run.is_dir():
-        raise ValueError("Invalid live monitor pointer")
-    return run
+def poll(args, seen, failures):
+    root = directory(args.runtime)
+    for run in sorted(root.glob("*/*")):
+        if not run.is_dir() or run in seen:
+            continue
+        try:
+            store = EvidenceStore(run)
+            if store.read("alerts"):
+                process(run, args)
+        except (OSError, ValueError, RuntimeError) as exc:
+            failures[run] = failures.get(run, 0) + 1
+            attempt = failures[run]
+            print(f"Invalid or unavailable batch ({type(exc).__name__}), attempt {attempt}/3",
+                  flush=True)
+            if attempt < 3:
+                continue
+            print("Retry limit reached. Inspect input and replay with --bundle.", flush=True)
+        seen.add(run)
+        failures.pop(run, None)
 
 
 def process(bundle,args):
@@ -48,23 +60,11 @@ def main():
         p.error("max-calls must be 5–50; seconds must be 1–900")
     if args.watch:
         seen=set()
+        failures={}
         print("Watching local monitor for abnormal signals. Ctrl+C stops.",flush=True)
         try:
             while True:
-                root=args.runtime.resolve()
-                for path in sorted(root.glob("*/*/alerts.json")):
-                    run=path.parent.resolve()
-                    if (run in seen or not run.is_relative_to(root)
-                            or path.is_symlink() or path.stat().st_size>1_000_000):
-                        continue
-                    # alerts.json is published last by the demo platform.
-                    try:
-                        alerts=json.loads(path.read_text(encoding="utf-8"))
-                    except (OSError, ValueError):
-                        continue
-                    if alerts:
-                        process(run,args)
-                    seen.add(run)
+                poll(args, seen, failures)
                 time.sleep(2)
         except KeyboardInterrupt:
             return

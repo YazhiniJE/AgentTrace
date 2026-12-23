@@ -9,7 +9,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from .evidence import EvidenceStore, FILES
+from .evidence import EvidenceStore, FILES, instant
 from .planner import LocalPlanner
 
 PLAYBOOK_PATH = Path(__file__).with_name("playbooks.json")
@@ -40,15 +40,96 @@ def reachable(graph, start, direction):
 def select_alerts(store, requested):
     alerts = store.retrieved.get("alerts", [])
     if not alerts:
+        if requested:
+            raise ValueError("Requested alert ID was not present in the bundle")
         return []
     initial = next((a for a in alerts if a["data"].get("alert_id") == requested), None) if requested else alerts[0]
     if initial is None:
         raise ValueError("Requested alert ID was not present in the bundle")
-    component = initial["data"].get("component")
-    graph = store.first("config").get("dependencies", [])
+    anchor = initial["data"]
+    component = anchor["component"]
+    config = store.first("config")
+    graph = config.get("dependencies", [])
     related = {component, *reachable(graph, component, "upstream"),
                *reachable(graph, component, "downstream")}
-    return [a for a in alerts if a["data"].get("component") in related]
+    run = store.first("run")
+    keys = ("batch_id", "execution_id", "run_id", "incident_id")
+    when = anchor.get("timestamp")
+
+    def matches(data, *, alert=False):
+        for key in keys:
+            left = anchor.get(key)
+            right = data.get(key)
+            if left and right and left != right:
+                return False
+            if alert and bool(left) != bool(right):
+                return False
+        stamp = data.get("timestamp") or data.get("ended_at")
+        if alert and bool(when) != bool(stamp):
+            return False
+        return not (when and stamp and abs((instant(when)-instant(stamp)).total_seconds()) > 900)
+
+    selected = [initial] + [a for a in alerts if a is not initial
+                            and a["data"]["component"] in related and matches(a["data"], alert=True)]
+    ids = {a["data"]["alert_id"] for a in selected}
+    steps = run.get("steps", [])
+    local = [step for step in steps if step["component"] in related]
+    # Unlabelled batch aggregates belong only to a demonstrably related execution.
+    batch = bool(local and matches(run) and len(local) == len(steps)
+                 and run.get("component", component) in related)
+    # An ambiguous second execution must not borrow unlabelled batch facts.
+    for other in alerts:
+        data = other["data"]
+        if data["alert_id"] in ids or data["component"] not in related:
+            continue
+        if all(not run.get(k) or not data.get(k) or run[k] == data[k] for k in keys):
+            if not (data.get("timestamp") and run.get("ended_at") and
+                    abs((instant(data["timestamp"]) - instant(run["ended_at"])).total_seconds()) > 900):
+                batch = False
+    nodes = [c for c in config.get("components", []) if c.get("id") in related]
+    edges = [e for e in graph if e.get("upstream") in related and e.get("downstream") in related]
+    if config:
+        config["components"], config["dependencies"] = nodes, edges
+        if not batch:
+            config.pop("expected_schema", None)
+            config.pop("sla", None)
+
+    def keep(kind, data):
+        if kind == "alerts":
+            return data["alert_id"] in ids
+        if kind == "config":
+            return bool(nodes or edges or batch)
+        if kind in ("metrics", "manifest", "source", "report", "run") and not batch:
+            return False
+        if data.get("component", component) not in related:
+            return False
+        if data.get("alert_id") and data["alert_id"] not in ids:
+            return False
+        if kind == "report":
+            return data.get("batch_id") == run.get("batch_id")
+        if not batch and run and kind in ("logs","changes","history","code"):
+            if not any(anchor.get(k) and anchor[k] == data.get(k) for k in keys):
+                return False
+        if not matches(data):
+            return False
+        for key in keys:
+            if batch and run.get(key) and data.get(key) and data[key] != run[key]:
+                return False
+        return batch or ("component" in data and kind not in ("run","metrics","manifest","source","report"))
+
+    if not batch:
+        store.excluded.update(("source", "manifest", "metrics", "report"))
+        store.contract = {}
+    store.scope = keep
+    for kind, records in store.retrieved.items():
+        store.retrieved[kind] = [r for r in records if keep(kind, r["data"])]
+    store.retrieved["alerts"] = selected
+    visible = {r["id"] for r in store.all()}
+    for event in store.trace:
+        if "evidence_ids" in event:
+            event["evidence_ids"] = [x for x in event["evidence_ids"] if x in visible]
+    store.flags[:] = [f for f in store.flags if f.get("evidence_id") in visible or "evidence_id" not in f]
+    return selected
 
 
 def hypotheses(store, selected):
@@ -283,11 +364,14 @@ def investigate(bundle, alert_id=None, model=None, max_calls=16, seconds=60):
     store=EvidenceStore(bundle,max_calls=max_calls)
     planner=LocalPlanner(model)
     loops=store.trace
-    for kind in ("alerts","config","run","metrics","manifest"):
+    store.read("alerts")
+    store.read("config")
+    store.read("run")
+    selected=select_alerts(store,alert_id)
+    for kind in ("metrics","manifest"):
         if time.monotonic()-started >= seconds:
             break
         store.read(kind)
-    selected=select_alerts(store,alert_id)
     if not selected:
         return report_for(store,selected,[],planner,loops,time.monotonic()-started)
     previous={}

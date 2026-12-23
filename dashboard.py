@@ -4,22 +4,26 @@ from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+from agent.evidence import EvidenceStore, latest_bundle
 
 ROOT = Path(__file__).resolve().parent
 RUNTIME = ROOT / "runtime"
 
 
 def latest(runtime=RUNTIME):
-    runtime = Path(runtime).resolve()
-    pointer = runtime / "latest.json"
-    if not pointer.exists():
+    pointer = Path(runtime) / "latest.json"
+    if not pointer.exists() and not pointer.is_symlink():
         return None
-    refs = json.loads(pointer.read_text(encoding="utf-8"))
-    run = (runtime / refs["session"] / refs["run"]).resolve()
-    if not run.is_relative_to(runtime):
-        raise ValueError("Invalid run path")
-    return {name: json.loads((run / (name + ".json")).read_text(encoding="utf-8"))
-            for name in ("run", "metrics", "report", "alerts")}
+    store = EvidenceStore(latest_bundle(runtime))
+    for name in ("run", "metrics", "report", "alerts"):
+        if not store.read(name) and name != "alerts":
+            raise ValueError("Missing or invalid dashboard evidence")
+    data = {name: store.first(name) for name in ("run", "metrics", "report")}
+    if not {"batch_id", "ended_at"} <= data["run"].keys() or not {
+            "fresh", "report_rows", "report_revenue", "expected_rows"} <= data["metrics"].keys():
+        raise ValueError("Incomplete dashboard evidence")
+    data["alerts"] = store.data("alerts")
+    return data
 
 
 def render(data):
@@ -30,7 +34,7 @@ def render(data):
         esc = lambda x: escape(str(x))
         status = "Report fresh" if m["fresh"] else "Report stale"
         alerts = "".join(
-            f"<li><strong>{esc(a['metric'])}</strong> — {esc(a['message'])}</li>"
+            f"<li><strong>{esc(a.get('metric', 'signal'))}</strong> — {esc(a['component'])}</li>"
             for a in data["alerts"]) or "<li>No alerts in this batch</li>"
         steps = "".join(f"<tr><td>{esc(s['component'])}</td><td>{esc(s['status'])}</td></tr>"
                         for s in r["steps"])
@@ -77,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, RecursionError):
             self.send_error(503, "Evidence not available")
 
 

@@ -324,6 +324,7 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
     try:
         store.read("alerts")
         store.read("config")
+        store.read("run")
         selected=select_alerts(store,alert_id)
         tools=InvestigationTools(store,selected)
         if not selected:

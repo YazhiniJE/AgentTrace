@@ -124,6 +124,7 @@ def run_batch(session, number, scenario):
     report = read_report(db_path)
     alerts = observe(batch_id, report, manifest, previous, config["sla"])
     for alert in alerts:
+        alert["batch_id"] = batch_id
         alert["timestamp"] = now()
         log("sales_report", "WARNING", "alert_fired", alert_id=alert["alert_id"])
 
