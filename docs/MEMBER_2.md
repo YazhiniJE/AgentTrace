@@ -1,5 +1,8 @@
 # Level 01 evidence and failure simulation
 
+For live platforms use [one shared monitoring stream](STREAM.md). The named domains below are optional simulator fixtures. Replay two different platforms together with `python investigate.py --stream < examples/telemetry.jsonl`.
+
+
 ## Reproduce a case
 
 Run these from the project root. The default deterministic investigator works offline with the Python standard library.

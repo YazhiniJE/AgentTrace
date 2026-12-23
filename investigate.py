@@ -46,6 +46,7 @@ def process(bundle,args):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     group=p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--stream",action="store_true",help="Read one monitoring snapshot per line from stdin")
     group.add_argument("--bundle",type=Path,help="Directory containing normalized incident evidence")
     group.add_argument("--latest",action="store_true",help="Investigate latest completed demo batch")
     group.add_argument("--watch",action="store_true",help="Poll for newly completed batches; stop with Ctrl+C")
@@ -58,6 +59,14 @@ def main():
     args=p.parse_args()
     if not 5<=args.max_calls<=50 or not 1<=args.seconds<=900:
         p.error("max-calls must be 5–50; seconds must be 1–900")
+    if args.stream:
+        import sys
+        from agent.stream import consume
+        if args.alert_id:
+            p.error("Stream snapshots contain one signal each")
+        if consume(sys.stdin.buffer, lambda bundle: process(bundle, args)):
+            raise SystemExit(1)
+        return
     if args.watch:
         seen=set()
         failures={}
