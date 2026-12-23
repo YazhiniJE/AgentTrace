@@ -1,0 +1,96 @@
+{
+  "platform": "synthetic-commerce",
+  "currency": "INR",
+  "expected_schema": [
+    "order_id",
+    "customer_id",
+    "product",
+    "quantity",
+    "unit_price",
+    "order_date",
+    "status"
+  ],
+  "sla": {
+    "report_must_match_latest_batch": true,
+    "revenue_drop_fraction": 0.5,
+    "record_count_must_match_source_manifest": true
+  },
+  "components": [
+    {
+      "id": "orders_source",
+      "kind": "source",
+      "owner": "commerce"
+    },
+    {
+      "id": "ingestion",
+      "kind": "pipeline",
+      "file": "pipelines/ingestion.py"
+    },
+    {
+      "id": "transformation",
+      "kind": "pipeline",
+      "file": "pipelines/transformation.py"
+    },
+    {
+      "id": "warehouse",
+      "kind": "sqlite",
+      "table": "orders"
+    },
+    {
+      "id": "sales_report",
+      "kind": "report",
+      "criticality": "high"
+    }
+  ],
+  "dependencies": [
+    {
+      "upstream": "orders_source",
+      "downstream": "ingestion"
+    },
+    {
+      "upstream": "ingestion",
+      "downstream": "transformation"
+    },
+    {
+      "upstream": "transformation",
+      "downstream": "warehouse"
+    },
+    {
+      "upstream": "warehouse",
+      "downstream": "sales_report"
+    }
+  ],
+  "data_contract": {
+    "unique": [
+      "order_id"
+    ],
+    "fields": {
+      "order_id": {
+        "type": "integer",
+        "required": true
+      },
+      "quantity": {
+        "type": "integer",
+        "required": true,
+        "minimum": 1
+      },
+      "unit_price": {
+        "type": "integer",
+        "required": true,
+        "minimum": 0
+      },
+      "order_date": {
+        "type": "date",
+        "required": true
+      },
+      "status": {
+        "type": "string",
+        "required": true,
+        "allowed": [
+          "completed",
+          "cancelled"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,318 @@
+"""Bounded workflow: observe → validate → hypothesize → retrieve → diagnose.
+
+Evidence-derived comparisons, not practice IDs or exception-string lookups.
+Unsupported or conflicting cases terminate as uncertain.
+"""
+import hashlib
+import json
+import time
+from collections import deque
+from pathlib import Path
+
+from .evidence import EvidenceStore, FILES
+from .planner import LocalPlanner
+
+PLAYBOOK_PATH = Path(__file__).with_name("playbooks.json")
+PLAYBOOKS = {p["id"]:p for p in json.loads(PLAYBOOK_PATH.read_text(encoding="utf-8"))}
+
+
+def reachable(graph, start, direction):
+    edges = {}
+    for e in graph:
+        if not isinstance(e, dict):
+            continue
+        a, b = e.get("upstream"), e.get("downstream")
+        if not isinstance(a, str) or not isinstance(b, str):
+            continue
+        if direction == "upstream":
+            a, b = b, a
+        edges.setdefault(a, set()).add(b)
+    visited = {start}
+    queue = deque([start])
+    while queue:
+        for nxt in sorted(edges.get(queue.popleft(), set())):
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append(nxt)
+    return sorted(visited - {start})
+
+
+def select_alerts(store, requested):
+    alerts = store.retrieved.get("alerts", [])
+    if not alerts:
+        return []
+    initial = next((a for a in alerts if a["data"].get("alert_id") == requested), None) if requested else alerts[0]
+    if initial is None:
+        raise ValueError("Requested alert ID was not present in the bundle")
+    component = initial["data"].get("component")
+    graph = store.first("config").get("dependencies", [])
+    related = {component, *reachable(graph, component, "upstream"),
+               *reachable(graph, component, "downstream")}
+    return [a for a in alerts if a["data"].get("component") in related]
+
+
+def hypotheses(store, selected):
+    config, metrics, run, manifest, source = (store.first(k) for k in
+                                               ("config","metrics","run","manifest","source"))
+    steps = run.get("steps", [])
+    failures = [s["component"] for s in steps if s.get("status") == "FAILED" and s.get("component")]
+    failed = failures[0] if failures else None
+    components = [a["data"].get("component") for a in selected]
+    graph = config.get("dependencies", [])
+    affected = components[0] if components else None
+    relevant = not affected or failed == affected or failed in reachable(graph, affected, "upstream")
+    failure_logs = [x for x in store.data("logs") if x.get("component")==failed and x.get("event")=="failed"]
+    actual = source.get("columns", metrics.get("actual_columns"))
+    expected = config.get("expected_schema")
+    mismatch = sorted(set(expected)-set(actual)) if isinstance(expected,list) and isinstance(actual,list) else None
+    data = []
+    refs = store.refs
+
+    def add(id, domain, title, status="open", evidence=(), cause=None,
+            component=None, missing=(), strength=0):
+        data.append({"id":id,"domain":domain,"hypothesis":title,"status":status,
+                     "evidence_ids":list(dict.fromkeys(evidence)), "cause":cause,
+                     "component":component,"missing_evidence":list(missing),"strength":strength})
+
+    if mismatch:
+        contract_stage = any(x.get("component")==failed and x.get("expected_columns")==expected for x in store.data("logs"))
+        confirmed = failed and relevant and bool(source) and bool(failure_logs) and contract_stage
+        change = store.data("changes")
+        change_record = next((x for x in change if x.get("previous_version") != x.get("current_version")
+                              and x.get("current_version") == manifest.get("schema_version")
+                              and x.get("event") == "source_contract_version_changed"), None)
+        why = "Delivered data lacks required schema fields: " + ", ".join(mismatch)
+        if change_record:
+            why += "; a source contract version change was recorded for this batch"
+        ids = refs("config","source","metrics","run","logs") + (refs("changes","manifest") if change_record else [])
+        add("schema","schema","Incoming schema violates expected contract",
+            "supported" if confirmed else "open",ids,why,failed,
+            ([] if change_record else ["Source schema-change history"]) if confirmed else ["Independent source schema and relevant failed stage/logs"], 3 if confirmed and change_record else 2 if confirmed else 0)
+    elif mismatch == []:
+        add("schema","schema","Incoming schema violates expected contract","weakened",refs("config","metrics","source"))
+    else:
+        add("schema","schema","Incoming schema violates expected contract", missing=["Expected and observed schemas"])
+
+    # Source never arrived; distinguish observed failure from unobserved cause upstream.
+    delivered = next((log for log in store.data("logs") if log.get("event") == "delivery_status"), {})
+    if delivered.get("file_present") is False and failed and relevant:
+        add("delivery","pipeline","A source delivery did not arrive","supported",refs("logs","manifest","run"),
+            "Expected source batch was not delivered; the underlying reason for non-delivery is not in the evidence",
+            failed,["Upstream delivery service status or transport logs"],2)
+    elif delivered.get("file_present") is True or source:
+        add("delivery","pipeline","A source delivery did not arrive","weakened",refs("logs","source"))
+    else:
+        add("delivery","pipeline","A source delivery did not arrive",missing=["Delivery status"])
+
+    violations = source.get("contract_violations",[])
+    if violations and failed and relevant and failure_logs:
+        details = "; ".join(f"{v['field']} / {v['constraint']} ({v['count']} violations)" for v in violations)
+        add("quality","quality","Delivered rows violate configured data constraints","supported",
+            refs("source","config","run","logs"),
+            "Delivered rows violate the data contract: "+details,failed,
+            ["Upstream reason for invalid values is not established"],2)
+    elif source.get("constraints_evaluated"):
+        add("quality","quality","Delivered rows violate configured data constraints","weakened",
+            refs("source","config"))
+    else:
+        add("quality","quality","Delivered rows violate configured data constraints",
+            missing=["Source and typed data contract"])
+
+    count, intended, reported = source.get("rows"), manifest.get("expected_rows"), metrics.get("report_rows")
+    if isinstance(count,int) and isinstance(intended,int) and count != intended:
+        if run.get("status") == "SUCCESS" and metrics.get("fresh") is True and reported == count:
+            add("count","quality","Source delivery count differs from producer manifest","supported",
+                refs("source","manifest","metrics","run"),
+                f"Only {count} of {intended} expected source rows were delivered" if count < intended
+                else f"Source delivery contains {count} rows versus {intended} expected",
+                next((c.get("id") for c in config.get("components",[]) if c.get("kind")=="source"),None),
+                ["Why producer or transport delivered a different count"],2)
+        else:
+            add("count","quality","Source delivery count differs from producer manifest","open",
+                refs("source","manifest","metrics"),missing=["Evidence that the discrepancy caused the report symptom"])
+    elif isinstance(count,int) and count == intended:
+        add("count","quality","Source delivery count differs from producer manifest","weakened",refs("source","manifest"))
+    else:
+        add("count","quality","Source delivery count differs from producer manifest",missing=["Source count and independent manifest"])
+
+    revenue_alert = selected and all(a["data"].get("metric") == "revenue_drop" for a in selected)
+    if (revenue_alert and run.get("status")=="SUCCESS" and metrics.get("fresh") is True
+            and isinstance(intended,int) and intended == reported == count
+            and isinstance(manifest.get("source_revenue"),(float,int))
+            and manifest["source_revenue"] == metrics.get("report_revenue")
+            and isinstance(metrics.get("previous_revenue"),(float,int))
+            and manifest["source_revenue"] < metrics["previous_revenue"]):
+        add("demand","quality","Revenue decline reflects source activity, not a platform fault","supported",
+            refs("alerts","source","manifest","metrics","run"),
+            "Fresh report matches the source manifest and delivered count; lower source revenue explains the signal",
+            affected,[],3)
+    else:
+        add("demand","quality","Revenue decline reflects source activity, not a platform fault",
+            "weakened" if failed or (isinstance(count,int) and isinstance(intended,int) and count != intended) else "open",
+            refs("run","metrics","manifest","source"),missing=["Fresh successful run and matching independent source revenue/count"])
+
+    # Adapter contract for heterogeneous systems: independent, structured
+    # observations of a measured configuration/behavior mismatch and a failure
+    # on the same component; no matching free-text exception patterns.
+    observations = store.retrieved.get("observations",[])
+    for playbook in (p["id"] for p in PLAYBOOKS.values() if p.get("mode")=="structured"):
+        candidates = []
+        for deviation in observations:
+            d = deviation["data"]
+            comp, comparison = d.get("component"), d.get("comparison",{})
+            if d.get("domain") != playbook or not isinstance(comparison,dict):
+                continue
+            if not all(k in comparison for k in ("attribute","expected","actual")) or comparison["expected"] == comparison["actual"]:
+                continue
+            if comp != affected and comp not in reachable(graph,affected,"upstream"):
+                continue
+            for outcome in observations:
+                o = outcome["data"]
+                if (o.get("component") == comp and o.get("outcome") == "failed"
+                    and o.get("source_kind") and d.get("source_kind")
+                    and o["source_kind"] != d["source_kind"]
+                    and isinstance(o.get("timestamp"),str) and isinstance(d.get("timestamp"),str)
+                    and d["timestamp"] <= o["timestamp"]):
+                    candidates.append((deviation,outcome))
+        if len(candidates)==1:
+            d,o = candidates[0]
+            comparison = d["data"]["comparison"]
+            add(playbook,playbook,PLAYBOOKS[playbook]["description"],"supported",
+                [d["id"],o["id"]]+refs("config"),
+                "Observed deviation in "+str(comparison["attribute"])+" precedes a failure on the same component",
+                d["data"]["component"],["Mechanism linking deviation to downstream symptom; verify with source-specific evidence"],1)
+        else:
+            add(playbook,playbook,PLAYBOOKS[playbook]["description"],missing=["Independent typed observations of deviation and failure on a related component"])
+    return data
+
+
+def report_for(store, selected, hypotheses_, planner, loop_trace, elapsed):
+    config, metrics, run = (store.first(k) for k in ("config","metrics","run"))
+    graph = config.get("dependencies",[])
+    affected = selected[0]["data"].get("component") if selected else None
+    supported = sorted((h for h in hypotheses_ if h["status"]=="supported"),key=lambda x:-x["strength"])
+    tied = len(supported)>1 and supported[0]["strength"]==supported[1]["strength"]
+    best = supported[0] if supported and not tied else None
+    demand = best and best["id"]=="demand"
+    if not selected:
+        decision = "no_signal"
+    elif demand:
+        decision = "technical_false_alarm"
+    elif best or (run.get("status")=="FAILED" and metrics.get("fresh") is False) or (
+        metrics.get("fresh") is True and isinstance(metrics.get("report_rows"),int)
+        and isinstance(store.first("manifest").get("expected_rows"),int)
+        and metrics["report_rows"] != store.first("manifest")["expected_rows"]):
+        decision = "real_incident"
+    else:
+        decision = "insufficient_evidence"
+    ref = store.refs
+    first = best["component"] if best else None
+    downstream = reachable(graph,first,"downstream") if first else []
+    upstream = reachable(graph,affected,"upstream") if affected else []
+    critical = {c.get("id") for c in config.get("components",[]) if c.get("criticality")=="high"}
+    stale_sla = (config.get("sla",{}).get("report_must_match_latest_batch") is True
+                 and metrics.get("fresh") is False)
+    count_sla = (config.get("sla",{}).get("record_count_must_match_source_manifest") is True
+                 and metrics.get("fresh") is True and isinstance(metrics.get("report_rows"),int)
+                 and isinstance(store.first("manifest").get("expected_rows"),int)
+                 and metrics["report_rows"] != store.first("manifest")["expected_rows"])
+    if decision == "real_incident":
+        severity = "high" if affected in critical and (stale_sla or count_sla) else "medium"
+        severity_reason = "Critical reporting component and verified freshness/count SLA breach" if severity=="high" else "Observed platform failure; critical impact or SLA breach not fully established"
+    elif decision in ("technical_false_alarm","no_signal"):
+        severity,severity_reason = "none","No technical incident established"
+    else:
+        severity,severity_reason = "unknown","Evidence insufficient to establish business impact"
+    refs_alert = [a["id"] for a in selected]
+    chain = []
+    if best:
+        chain.append({"claim":best["cause"],"evidence_ids":best["evidence_ids"]})
+        if run.get("status")=="FAILED":
+            for s in run.get("steps",[]):
+                if s.get("status") in ("FAILED","SKIPPED"):
+                    chain.append({"claim":str(s.get("component"))+" "+s["status"].lower(),
+                                  "evidence_ids":ref("run")})
+        if stale_sla:
+            chain.append({"claim":"Report did not refresh for the expected batch","evidence_ids":ref("metrics","config")})
+        elif count_sla:
+            chain.append({"claim":"Fresh report contains a different row count than source manifest","evidence_ids":ref("metrics","manifest")})
+        if selected:
+            chain.append({"claim":"Downstream monitor raised the selected abnormal signal(s)","evidence_ids":refs_alert})
+    confidence = "high" if best and best["strength"]==3 else "medium" if best and best["strength"]==2 else "low"
+    missing = [] if best and confidence=="high" else list(best["missing_evidence"] if best else ["Discriminating evidence for a single root cause"])
+    if tied:
+        missing.append("Resolve competing supported explanations; no unique cause selected")
+    for kind, items in store.retrieved.items():
+        if not items and kind in ("logs","run","metrics","config","manifest","source","observations","code","history"):
+            missing.append("Unavailable or empty evidence: "+FILES[kind])
+    timeline = []
+    for rec in store.all():
+        data = rec["data"]
+        time_ = data.get("timestamp") or data.get("started_at")
+        if isinstance(time_,str):
+            timeline.append({"timestamp":time_,"component":data.get("component"),
+                             "event":data.get("event",data.get("status",rec["source"])),
+                             "evidence_ids":[rec["id"]]})
+    timeline.sort(key=lambda x:x["timestamp"])
+    usage=planner.usage()
+    usage.update({"tool_calls":store.calls,"wall_seconds":round(elapsed,3),
+                  "playbook_sha256":hashlib.sha256(PLAYBOOK_PATH.read_bytes()).hexdigest()})
+    return {
+        "schema_version":1,"level":"01","decision":decision,"severity":severity,
+        "severity_justification":{"claim":severity_reason,"evidence_ids":ref("config","run","metrics","manifest")},
+        "incident":{"affected_component":affected,"signals":[a["data"] for a in selected],
+                    "evidence_ids":refs_alert},
+        "diagnosis":{"domain":PLAYBOOKS[best["domain"]]["domain"] if best else "Unclassified",
+                     "first_affected_component":first,"what_went_wrong":best["cause"] if best else "No uniquely supported root cause",
+                     "confidence":confidence,"confidence_basis":"Ordinal evidence coverage, independent comparisons and competing hypotheses; not a calibrated probability",
+                     "evidence_ids":best["evidence_ids"] if best else [],"causal_chain":chain,
+                     "missing_evidence":list(dict.fromkeys(missing))},
+        "dependencies":{"upstream_of_signal":upstream,"potential_downstream_of_first_component":downstream,
+                        "evidence_ids":ref("config"),"note":"Potential blast radius from lineage, not a count of confirmed affected users"},
+        "hypotheses":hypotheses_,"timeline":timeline,"evidence":store.all(),
+        "coverage":{"available_tools":list(store.available),"retrieved_tools":list(store.retrieved),"unavailable_tools":[k for k in FILES if k not in store.available]},
+        "guardrails":{"flags":store.flags,"read_only":True,"recommendation_applied":False},
+        "review":{"status":"awaiting_engineer_review","level_02_remediation":"not included",
+                  "changes_applied":False},
+        "trace":loop_trace,"usage":usage,
+    }
+
+
+def investigate(bundle, alert_id=None, model=None, max_calls=16, seconds=60):
+    started=time.monotonic()
+    store=EvidenceStore(bundle,max_calls=max_calls)
+    planner=LocalPlanner(model)
+    loops=store.trace
+    for kind in ("alerts","config","run","metrics","manifest"):
+        if time.monotonic()-started >= seconds:
+            break
+        store.read(kind)
+    selected=select_alerts(store,alert_id)
+    if not selected:
+        return report_for(store,selected,[],planner,loops,time.monotonic()-started)
+    previous={}
+    h=hypotheses(store,selected)
+    for cycle in range(1,max_calls+1):
+        changes=[{"id":x["id"],"from":previous.get(x["id"],"new"),"to":x["status"],
+                  "evidence_ids":x["evidence_ids"]} for x in h if previous.get(x["id"])!=x["status"]]
+        previous={x["id"]:x["status"] for x in h}
+        loops.append({"event":"hypothesis_review","loop":cycle,"changes":changes})
+        if time.monotonic()-started>=seconds or store.calls>=max_calls:
+            loops.append({"event":"stop","reason":"budget_reached"}); break
+        # Candidate tools derive from the open or supported hypotheses.
+        prioritized=[]
+        candidates=sorted(h,key=lambda x: (x["status"]!="supported", -x["strength"]))
+        for candidate in candidates:
+            if candidate["status"]!="weakened":
+                prioritized.extend(PLAYBOOKS[candidate["domain"]]["tools"])
+        prioritized.extend(PLAYBOOKS["unknown"]["tools"])
+        options=list(dict.fromkeys(k for k in prioritized if k not in store.retrieved and k in store.available))
+        # Even an absent source is a useful missing-evidence observation.
+        if not options:
+            loops.append({"event":"stop","reason":"available_evidence_exhausted"}); break
+        tool, method=planner.choose(options,h,seconds-(time.monotonic()-started))
+        loops.append({"event":"plan","loop":cycle,"tool":tool,"planner":method})
+        store.read(tool)
+        h=hypotheses(store,selected)
+    # Chronology of tool calls and decisions is maintained via a shared trace below.
+    return report_for(store,selected,h,planner,loops,time.monotonic()-started)
