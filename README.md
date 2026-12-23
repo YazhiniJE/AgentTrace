@@ -2,6 +2,19 @@
 
 AI-driven Incident Detection and Root Cause Analysis Agent (hackathon Level 01).
 
+## Multi-domain evidence demo
+
+Run from the repository root with Python 3.10 or newer.
+
+```bash
+python main.py list-scenarios
+python demo_level01.py --domain banking --scenario permission_denied
+python main.py live --domain healthcare --scenario column_renamed --cycles 3 --interval 1
+```
+
+See [the Member 2 guide and test report](docs/MEMBER_2.md) for the 27 new
+offline scenarios, evidence format, read-only tools and evaluation limits.
+
 ## Milestone 1 — reproducible data platform
 
 This section describes the **test environment**, separate from the Level 01 agent documented below. A small e-commerce pipeline
@@ -376,7 +389,7 @@ python -m pip install -r requirements-ai.txt
 ```
 
 There are only two direct dependencies, LangGraph and LangChain OpenAI.
-ChromaDB is not needed: the three tools query the current incident bundle
+ChromaDB is not needed: the tools query the current incident bundle
 directly. All evidence remains read-only.
 
 **Option 1: approved OpenAI API (requires an API key and API billing credits).**
@@ -442,7 +455,7 @@ The model generates novel hypothesis statements dynamically from safe
 structured evidence; it is not supplied with the simulator's selected
 scenario or the deterministic RCA. The detector's objective classification
 is retained and must agree with the model's classification before a
-high-confidence diagnosis can be shown. The three model-selectable tools are
+high-confidence diagnosis can be shown. The model-selectable tools are
 implemented in `agent/llm_tools.py`:
 
 | Tool | Read-only evidence |
@@ -452,7 +465,7 @@ implemented in `agent/llm_tools.py`:
 | get_metrics(service) | Metrics, manifest, source schema/quality summary, report, typed observations |
 
 The current local adapter only supports the incident batch (time_range=batch);
-metrics are batch-level. Requests are validated against the three allowed tool
+batch aggregates require wildcard service. See [additional views](docs/MEMBER_2.md). Requests are validated against the allowed tool
 names, known component IDs and bounded retrieval count. No arbitrary path,
 shell command, write, URL or operation can be expressed. Tool choices and returned
 evidence IDs are recorded in the chronological trace. This is a simple

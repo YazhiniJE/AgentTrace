@@ -10,6 +10,7 @@ from collections import deque
 from pathlib import Path
 
 from .evidence import EvidenceStore, FILES, instant
+from .measurements import supported_measurements
 from .planner import LocalPlanner
 
 PLAYBOOK_PATH = Path(__file__).with_name("playbooks.json")
@@ -232,6 +233,13 @@ def hypotheses(store, selected):
             "weakened" if failed or (isinstance(count,int) and isinstance(intended,int) and count != intended) else "open",
             refs("run","metrics","manifest","source"),missing=["Fresh successful run and matching independent source revenue/count"])
 
+    upstream = set(reachable(graph, affected, "upstream")) | {affected}
+    for domain, comp, field, expected_value, value, obs, log in supported_measurements(store, upstream):
+        add("measurement_" + obs, domain, PLAYBOOKS[domain]["description"], "supported",
+            [obs, log] + refs("run", "config"),
+            f"{comp} recorded {field}={value} (expected {expected_value}) before its failure",
+            comp, ["Confirm the causal mechanism with independent service diagnostics"], 1)
+
     # Adapter contract for heterogeneous systems: independent, structured
     # observations of a measured configuration/behavior mismatch and a failure
     # on the same component; no matching free-text exception patterns.
@@ -253,7 +261,8 @@ def hypotheses(store, selected):
                     and o.get("source_kind") and d.get("source_kind")
                     and o["source_kind"] != d["source_kind"]
                     and isinstance(o.get("timestamp"),str) and isinstance(d.get("timestamp"),str)
-                    and d["timestamp"] <= o["timestamp"]):
+                    and d.get("batch_id") == o.get("batch_id")
+                    and instant(d["timestamp"]) <= instant(o["timestamp"])):
                     candidates.append((deviation,outcome))
         if len(candidates)==1:
             d,o = candidates[0]
@@ -348,6 +357,10 @@ def report_for(store, selected, hypotheses_, planner, loop_trace, elapsed):
                      "confidence":confidence,"confidence_basis":"Ordinal evidence coverage, independent comparisons and competing hypotheses; not a calibrated probability",
                      "evidence_ids":best["evidence_ids"] if best else [],"causal_chain":chain,
                      "missing_evidence":list(dict.fromkeys(missing))},
+        "observed_impact": {
+            "failed": [step["component"] for step in run.get("steps", []) if step["status"] == "FAILED"],
+            "skipped": [step["component"] for step in run.get("steps", []) if step["status"] == "SKIPPED"],
+            "evidence_ids": ref("run")},
         "dependencies":{"upstream_of_signal":upstream,"potential_downstream_of_first_component":downstream,
                         "evidence_ids":ref("config"),"note":"Potential blast radius from lineage, not a count of confirmed affected users"},
         "hypotheses":hypotheses_,"timeline":timeline,"evidence":store.all(),

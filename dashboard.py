@@ -20,7 +20,7 @@ def latest(runtime=RUNTIME):
             raise ValueError("Missing or invalid dashboard evidence")
     data = {name: store.first(name) for name in ("run", "metrics", "report")}
     if not {"batch_id", "ended_at"} <= data["run"].keys() or not {
-            "fresh", "report_rows", "report_revenue", "expected_rows"} <= data["metrics"].keys():
+            "fresh", "report_rows", "expected_rows"} <= data["metrics"].keys():
         raise ValueError("Incomplete dashboard evidence")
     data["alerts"] = store.data("alerts")
     return data
@@ -38,18 +38,22 @@ def render(data):
             for a in data["alerts"]) or "<li>No alerts in this batch</li>"
         steps = "".join(f"<tr><td>{esc(s['component'])}</td><td>{esc(s['status'])}</td></tr>"
                         for s in r["steps"])
+        summary = (f"<small>Revenue</small><strong>₹{m['report_revenue']:,}</strong>"
+                   if "report_revenue" in m else
+                   f"<small>Successful steps</small><strong>{sum(s['status']=='SUCCESS' for s in r['steps'])}</strong>")
         content = f"""
         <p class="meta">{esc(r['batch_id'])} · {esc(r['ended_at'])}</p>
-        <div class="summary"><div><small>Revenue</small><strong>₹{m['report_revenue']:,}</strong></div>
+        <div class="summary"><div>{summary}</div>
         <div><small>Report rows / expected</small><strong>{m['report_rows']} / {m['expected_rows']}</strong></div>
         <div><small>Freshness</small><strong>{status}</strong></div></div>
         <section><h2>Pipeline · {esc(r['status'])}</h2><table>{steps}</table></section>
         <section><h2>Abnormal signals ({len(data['alerts'])})</h2><ul>{alerts}</ul></section>
         <p class="meta">Signals are observations, not root cause diagnoses.</p>
         <a href="/api/latest">View current evidence as JSON</a>"""
+    title = "Commerce pipeline monitor" if data and "report_revenue" in data["metrics"] else "Workload monitor"
     return """<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta http-equiv="refresh" content="4"><title>Commerce pipeline monitor</title>
+    <meta http-equiv="refresh" content="4"><title>""" + title + """</title>
     <style>
     *{box-sizing:border-box} body{font-family:system-ui,sans-serif;background:#f2f5f8;color:#172b3a;margin:0}
     main{max-width:1000px;margin:auto;padding:32px} h1{font-size:28px;letter-spacing:-.5px}
@@ -58,7 +62,7 @@ def render(data):
     .summary strong{display:block;font-size:24px;margin-top:7px} section{margin:16px 0}
     table{width:100%;border-collapse:collapse}td{padding:12px;border-bottom:1px solid #d9e2eb}
     li{margin:10px 0} a{color:#095d93} code{background:#e5eaf0;padding:3px}
-    </style></head><body><main><h1>Commerce pipeline monitor</h1>""" + content + "</main></body></html>"
+    </style></head><body><main><h1>""" + title + """</h1>""" + content + "</main></body></html>"
 
 
 class Handler(BaseHTTPRequestHandler):

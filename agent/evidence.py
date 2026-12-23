@@ -13,6 +13,8 @@ import math
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from .telemetry import normalize
+
 FILES = {
     "alerts": "alerts.json", "metrics": "metrics.json", "run": "run.json",
     "config": "platform.json", "logs": "logs.jsonl", "manifest": "source_manifest.json",
@@ -181,6 +183,8 @@ NUMBERS = set("report_rows report_revenue previous_revenue expected_rows input_r
 def project(kind, record):
     if not isinstance(record, dict):
         raise ValueError("Expected record")
+    if kind == "observations":
+        record = normalize(record)
     keys = FIELDS[kind].split()
     if kind in FILES and kind != "config":
         keys += COMMON.split()
@@ -215,6 +219,12 @@ def project(kind, record):
         else:
             v = identifier(v)
         out[key] = v
+    if kind == "logs" and "frames" in record:
+        # Never expose local file paths, source lines, function arguments or locals.
+        frames = record["frames"]
+        if isinstance(frames, list):
+            out["frames"] = [{"depth": i, "line": f["line"]} for i, f in enumerate(frames[:8])
+                             if isinstance(f, dict) and type(f.get("line")) is int and 0 < f["line"] <= 1000000]
     if kind == "alerts":
         if not {"alert_id", "component"} <= out.keys():
             raise ValueError("Alert requires ID and component")

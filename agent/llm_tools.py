@@ -1,11 +1,33 @@
-"""The three read-only tools exposed to the LangGraph investigator.
+"""The read-only tools exposed to the LangGraph investigator.
 
 These dispatch to EvidenceStore's fixed, bounded, sanitized file reads.
 The tool arguments cannot express shell commands, URLs, paths or mutations.
 """
 from .workflow import reachable
+from .evidence import instant
 
-TOOL_NAMES = ("query_logs", "get_recent_changes", "get_metrics")
+# Each view is projected by EvidenceStore before service/time filtering.
+VIEWS = {
+    "query_logs": ("logs", "run"),
+    "get_recent_changes": ("changes", "code", "history"),
+    "get_metrics": ("metrics", "manifest", "source", "report", "observations"),
+    "get_dependencies": ("config",),
+    "get_config": ("config", "changes", "observations"),
+    "get_deployments": ("code", "changes"),
+    "get_schema": ("config", "source", "observations"),
+    "get_data_quality": ("source", "manifest", "observations"),
+    "get_api_history": ("observations",),
+    "get_service_health": ("observations",),
+    "get_execution_history": ("run", "history"),
+    "get_diagnostics": ("logs", "code", "observations"),
+}
+SOURCES = {
+    "get_config": {"config", "iam"}, "get_schema": {"catalog"},
+    "get_data_quality": {"profiler"}, "get_api_history": {"gateway"},
+    "get_service_health": {"provider", "host", "network", "scheduler"},
+    "get_diagnostics": {"runtime", "query_engine"},
+}
+TOOL_NAMES = tuple(VIEWS)
 
 
 class InvestigationTools:
@@ -14,6 +36,8 @@ class InvestigationTools:
         self.selected = selected
         self.calls = 0
         self.used = set()
+        # Keep model-visible results separate from the reader's whole-file cache.
+        self.visible = {r["id"]: r for r in selected + store.retrieved.get("config", [])}
         graph = store.first("config").get("dependencies", [])
         self.components = {c.get("id") for c in store.first("config").get("components", [])
                            if isinstance(c.get("id"), str)}
@@ -23,33 +47,57 @@ class InvestigationTools:
             self.components.update(reachable(graph, comp, "upstream"))
             self.components.update(reachable(graph, comp, "downstream"))
 
+    def view(self, name, service="*", start=None, end=None):
+        """Return matching scoped rows. Batch-wide aggregates require wildcard service."""
+        if name not in VIEWS or (service != "*" and service not in self.components):
+            raise ValueError("Unknown view or component")
+        lower = instant(start) if start is not None else None
+        upper = instant(end) if end is not None else None
+        if lower and upper and lower > upper:
+            raise ValueError("Reversed interval")
+        result = []
+        for kind in VIEWS[name]:
+            for row in self.store.read(kind):
+                data = row["data"]
+                if kind == "observations" and name in SOURCES and data.get("source_kind") not in SOURCES[name]:
+                    continue
+                if service != "*" and data.get("component") != service:
+                    if kind == "config":
+                        edges = [e for e in data.get("dependencies", [])
+                                 if service in (e.get("upstream"), e.get("downstream"))]
+                        nodes = [n for n in data.get("components", []) if n.get("id") == service]
+                        row = dict(row, data=dict(components=nodes, dependencies=edges))
+                    elif kind == "run":
+                        steps = [s for s in data["steps"] if s["component"] == service]
+                        if not steps:
+                            continue
+                        row = dict(row, data={"steps": steps})
+                    else:
+                        continue
+                if lower or upper:
+                    stamp = data.get("timestamp") or data.get("started_at")
+                    if not stamp or (lower and instant(stamp) < lower) or (upper and instant(stamp) > upper):
+                        continue
+                result.append(row)
+        return result
+
     def query_logs(self, service="*", time_range="batch"):
-        """Read execution logs and stage history for this incident batch."""
-        if service != "*" and service not in self.components:
-            raise ValueError("Unknown component")
         if time_range != "batch":
             raise ValueError("Only the current incident batch is available")
-        logs = self.store.read("logs")
-        runs = self.store.read("run")
-        return [r for r in logs if service == "*" or r["data"].get("component") == service] + runs
+        return self.view("query_logs", service)
 
     def get_recent_changes(self):
-        """Read recorded change events, repository snapshot metadata and history."""
-        return sum((self.store.read(k) for k in ("changes", "code", "history")), [])
+        return self.view("get_recent_changes")
 
     def get_metrics(self, service="*"):
-        """Read batch measurements, independent source totals, schema and metadata."""
-        if service != "*" and service not in self.components:
-            raise ValueError("Unknown component")
-        # Metrics in this adapter are batch-level, not per-service timeseries.
-        return sum((self.store.read(k) for k in ("metrics", "manifest", "source", "report", "observations")), [])
+        return self.view("get_metrics", service)
 
     def dispatch(self, request):
         if not isinstance(request, dict):
             self.store.flags.append({"kind": "blocked_tool_request"})
             return []
         name = request.get("tool")
-        if name not in TOOL_NAMES:
+        if not isinstance(name, str) or name not in TOOL_NAMES:
             self.store.flags.append({"kind": "blocked_tool_request"})
             self.store.trace.append({"event":"model_tool_request","status":"blocked"})
             return []
@@ -57,12 +105,11 @@ class InvestigationTools:
             return []
         self.calls += 1
         try:
-            if name == "query_logs":
-                values = self.query_logs(request.get("service","*"), request.get("time_range","batch"))
-            elif name == "get_metrics":
-                values = self.get_metrics(request.get("service","*"))
-            else:
-                values = self.get_recent_changes()
+            if request.get("time_range", "batch") != "batch":
+                raise ValueError("Unsupported range")
+            values = self.view(name, request.get("service", "*"), request.get("start"), request.get("end"))
+            for row in values:
+                self.visible[row["id"]] = row
             status = "ok"
             self.used.add(name)
         except (ValueError, TypeError):

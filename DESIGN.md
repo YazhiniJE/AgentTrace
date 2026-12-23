@@ -132,10 +132,10 @@ The output includes chronological graph nodes, evidence requests and returns,
 candidate hypotheses and verdicts, prompt digest, actual model identifier,
 provider token counts when returned, dependency versions and wall time.
 
-Three tools only: query_logs (batch execution logs and run history),
+The core tools include query_logs (batch execution logs and run history),
 get_recent_changes (recorded change events and optional code/history metadata)
 and get_metrics (observed metrics, source manifest, schema/quality summary,
-report and typed observations). LangChain OpenAI uses fixed local Ollama or
+report and typed observations). Additional scoped views are listed in [the evidence guide](docs/MEMBER_2.md). LangChain OpenAI uses fixed local Ollama or
 explicitly opted-in OpenAI API endpoints. It suppresses free-form evidence,
 masks configured sensitive fields, disables tracing, proxies and redirects,
 rejects invalid tool/argument requests, bounds prompt size and never applies
