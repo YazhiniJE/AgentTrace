@@ -71,8 +71,61 @@ class ModelFailure(RuntimeError):
     """A safe, non-secret diagnostic for model configuration or transport."""
 
 
+def failure_reason(exc, timeout, remaining):
+    # SDK messages and HTTP bodies may contain the entire prompt.
+    if isinstance(exc, ModelFailure):
+        return str(exc)
+    import httpx
+    import openai
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException, openai.APITimeoutError)):
+        if remaining <= 0:
+            return "deadline: investigation timed out. Check --seconds."
+        return f"timeout: request exceeded {timeout:.2f}s. Check --request-timeout and --seconds."
+    if isinstance(exc, (ConnectionError, httpx.TransportError, openai.APIConnectionError)):
+        return "connection: check provider availability."
+    if isinstance(exc, (openai.APIStatusError, httpx.HTTPStatusError)):
+        status = exc.response.status_code
+        if status == 413 or getattr(exc, "code", None) == "context_length_exceeded" or (
+                status == 400 and re.search(r"context (length|window|limit)|input length exceeds", str(exc), re.I)):
+            return "context_limit: provider rejected input size."
+        return f"api_error: HTTP {status}. Check provider and model configuration."
+    if isinstance(exc, openai.APIResponseValidationError):
+        return "invalid_response: malformed provider response."
+    if isinstance(exc, openai.APIError):
+        return "api_error: provider request failed."
+    return "invalid_response: unexpected model or provider response."
+
+
+def local_format(stage):
+    """Express the existing prompt contracts as Ollama decoding constraints."""
+    def record(fields, required=None):
+        return {"type": "object", "properties": fields, "additionalProperties": False,
+                "required": list(fields) if required is None else required}
+
+    def array(item):
+        return {"type": "array", "items": item}
+
+    string = {"type": "string"}
+    nullable = {"type": ["string", "null"]}
+    ids = array(string)
+    tools = array(record({"tool": {"enum": list(TOOL_NAMES)}, "service": string,
+                          "time_range": string}, ["tool"]))
+    if stage == "diagnostician":
+        fields = {"hypotheses": array(record({"id": string, "statement": string, "evidence_ids": ids}))}
+    else:
+        fields = {
+            "assessments": array(record({"id": string, "status": string, "evidence_ids": ids})),
+            "selected_hypothesis": nullable, "root_cause": string, "decision": string,
+            "failure_domain": string, "first_affected_component": nullable,
+            "causal_chain": array(record({"claim": string, "evidence_ids": ids})),
+            "missing_evidence": array(string),
+        }
+    fields["requests"] = tools
+    return {"type": "json_schema", "json_schema": {"name": stage, "schema": record(fields)}}
+
+
 class ModelClient:
-    def __init__(self, provider, model_name, allow_external=False, llm=None, seconds=60):
+    def __init__(self, provider, model_name, allow_external=False, llm=None, seconds=600, request_timeout=180):
         self.provider = provider
         self.model_name = model_name
         self.calls = 0
@@ -83,6 +136,11 @@ class ModelClient:
         self.errors = []
         self.http = None
         self.http_async = None
+        if not (1 <= seconds <= 900 and 1 <= request_timeout <= 900):
+            raise ModelFailure("Timeouts must be between 1 and 900 seconds.")
+        self.request_timeout = request_timeout
+        self.timings = []
+        self.runner = None
         self.deadline = time.monotonic() + seconds
         self.injected = llm is not None
         if provider not in ("local","openai"):
@@ -104,51 +162,115 @@ class ModelClient:
         if provider == "openai" and not os.getenv("OPENAI_API_KEY"):
             raise ModelFailure("OPENAI_API_KEY is not set in your terminal.")
         # Disable environment proxies and redirects. Never accept a model-provided URL.
+        self.runner = asyncio.Runner()
         self.http = httpx.Client(trust_env=False, follow_redirects=False)
         self.http_async = httpx.AsyncClient(trust_env=False, follow_redirects=False)
         try:
             self.llm = ChatOpenAI(
                 model=model_name, temperature=0, seed=42, max_tokens=1800,
-                timeout=min(30, max(1, seconds)), max_retries=0, use_responses_api=False,
+                timeout=min(request_timeout, seconds), max_retries=0, use_responses_api=False,
                 base_url="http://127.0.0.1:11434/v1" if provider=="local" else "https://api.openai.com/v1",
                 api_key="ollama" if provider=="local" else os.environ["OPENAI_API_KEY"],
                 http_client=self.http, http_async_client=self.http_async, http_socket_options=(),
-            ).bind(response_format={"type":"json_object"})
+            )
         except Exception:
             self.close()
             raise ModelFailure("Could not configure the selected model client.") from None
 
-    def call(self, prompt, payload):
-        if self.calls >= MAX_MODEL_CALLS or self.remaining() <= 0:
-            raise ModelFailure("Model call or time budget reached.")
-        self.calls += 1
+    async def _invoke(self, messages, request_end, stage):
+        # Charge setup to both budgets. Ties exhaust the investigation.
+        deadline_limited = self.deadline <= request_end
+        timeout = min(self.deadline, request_end) - time.monotonic()
+        if timeout <= 0:
+            raise TimeoutError()
+        scope = asyncio.timeout(timeout)
         try:
-            # No LangSmith/external tracing of incident evidence.
+            async with scope:
+                return await self._request(messages, timeout, stage)
+        except TimeoutError:
+            # asyncio may dispatch up to one clock tick early. Only latch
+            # our own cancellation, never an earlier provider timeout.
+            if scope.expired() and deadline_limited:
+                self.deadline = min(self.deadline, time.monotonic())
+            raise
+
+    async def _request(self, messages, timeout, stage):
+        fmt = local_format(stage) if self.provider == "local" else {"type": "json_object"}
+        response = await self.llm.ainvoke(messages, timeout=timeout, response_format=fmt)
+        if self.provider != "local":
+            return response, None
+        # Check the loaded runner, not the model's advertised maximum.
+        ps = await self.http_async.get("http://127.0.0.1:11434/api/ps", timeout=timeout)
+        ps.raise_for_status()
+        names = {self.model_name, self.model_name + ":latest"}
+        window = next((m.get("context_length") for m in ps.json()["models"]
+                       if m.get("name") in names or m.get("model") in names), None)
+        if type(window) is not int or window <= 0:
+            raise ModelFailure("context_unknown: cannot verify active Ollama context.")
+        return response, window
+
+    def call(self, prompt, payload):
+        if self.calls >= MAX_MODEL_CALLS:
+            raise ModelFailure("Model call budget reached.")
+        if self.remaining() <= 0:
+            raise ModelFailure("Investigation deadline reached before inference.")
+        self.calls += 1
+        started = time.monotonic()
+        stage = "diagnostician" if prompt == DIAGNOSIS_PROMPT else "verifier"
+        request_end = started + self.request_timeout
+        timeout = min(self.deadline, request_end) - started
+        stats = {"stage": stage, "call": self.calls}
+        self.timings.append(stats)
+        try:
             from langsmith import tracing_context
             with tracing_context(enabled=False):
-                messages=[("system",prompt),("human",json.dumps(payload,ensure_ascii=False))]
+                messages = [("system", prompt), ("human", json.dumps(payload, ensure_ascii=False, separators=(",", ":")))]
                 if self.injected:
-                    response=self.llm.invoke(messages)
+                    response, window = self.llm.invoke(messages), None
                 else:
-                    response=self.llm.invoke(messages,timeout=max(0.1,min(30,self.remaining())))
-            usage = getattr(response,"usage_metadata",None) or {}
-            if not isinstance(usage.get("input_tokens"),int) or not isinstance(usage.get("output_tokens"),int):
-                self.tokens_known=False
-            else:
-                self.input_tokens += usage["input_tokens"]
-                self.output_tokens += usage["output_tokens"]
-            metadata = getattr(response,"response_metadata",None) or {}
+                    response, window = self.runner.run(self._invoke(messages, request_end, stage))
+            if time.monotonic() >= min(self.deadline, request_end):
+                raise TimeoutError()
+            usage = getattr(response, "usage_metadata", None) or {}
+            metadata = getattr(response, "response_metadata", None) or {}
             actual = metadata.get("model_name") or metadata.get("model")
-            if isinstance(actual,str) and re.fullmatch(r"[a-zA-Z0-9_.:/-]{1,100}",actual):
+            if isinstance(actual, str) and re.fullmatch(r"[a-zA-Z0-9_.:/-]{1,100}", actual):
                 self.returned_models.add(actual)
-            result = json.loads(response.content)
-            if not isinstance(result,dict):
-                raise ValueError("Model response must be a JSON object")
+            inputs, outputs = usage.get("input_tokens"), usage.get("output_tokens")
+            if type(inputs) is int and inputs > 0 and type(outputs) is int and outputs >= 0:
+                self.input_tokens += inputs
+                self.output_tokens += outputs
+                stats.update(input_tokens=inputs, output_tokens=outputs, context_window=window)
+                if window and inputs + outputs >= window:
+                    raise ModelFailure(f"context_limit: {inputs} input + {outputs} output reached {window} tokens. Increase Ollama context.")
+            else:
+                self.tokens_known = False
+                if window:
+                    raise ModelFailure("context_unknown: missing Ollama token counts.")
+            if metadata.get("finish_reason") == "length":
+                raise ModelFailure("token_limit: generation stopped at a token limit.")
+            content = getattr(response, "content", None)
+            if not isinstance(content, str) or not content.strip():
+                raise ModelFailure("invalid_response: expected nonempty text.")
+            try:
+                result = json.loads(content)
+            except ValueError:
+                raise ModelFailure("invalid_json: expected valid JSON.") from None
+            field = "hypotheses" if stage == "diagnostician" else "assessments"
+            if not isinstance(result, dict) or not isinstance(result.get(field), list):
+                raise ModelFailure(f"invalid_response: expected JSON object containing array {field}.")
+            if any(not isinstance(item, dict) for item in result[field]):
+                raise ModelFailure(f"invalid_response: expected objects in {field}.")
+            stats["valid_json"] = True
             return result
-        except Exception:
-            self.errors.append("model_request_or_json_failed")
-            self.tokens_known=False
-            raise ModelFailure("Model request or structured JSON failed. Check local model/API availability.") from None
+        except Exception as exc:
+            reason = failure_reason(exc, timeout, self.remaining())
+            self.errors.append(reason.split(":")[0])
+            if "input_tokens" not in stats:
+                self.tokens_known = False
+            raise ModelFailure(f"{stage} call {self.calls} after {time.monotonic()-started:.2f}s: {reason}") from None
+        finally:
+            stats["seconds"] = round(time.monotonic() - started, 3)
 
     def remaining(self):
         return self.deadline-time.monotonic()
@@ -162,7 +284,7 @@ class ModelClient:
                 packages[package]="unavailable"
         return {"mode":"langgraph_llm","provider":self.provider,"model_requested":self.model_name,
                 "model_returned":sorted(self.returned_models),"seed":42,"temperature":0,
-                "model_calls":self.calls,"input_tokens":self.input_tokens if self.tokens_known else None,
+                "model_calls":self.calls,"inference":self.timings,"input_tokens":self.input_tokens if self.tokens_known else None,
                 "output_tokens":self.output_tokens if self.tokens_known else None,
                 "external_services":["OpenAI API"] if self.provider=="openai" else [],
                 "test_model_injected":self.injected,"errors":self.errors,"package_versions":packages,
@@ -171,13 +293,12 @@ class ModelClient:
     def close(self):
         if self.http:
             self.http.close()
-        if self.http_async:
+        if self.runner:
             try:
-                loop=asyncio.get_running_loop()
-            except RuntimeError:
-                asyncio.run(self.http_async.aclose())
-            else:
-                loop.create_task(self.http_async.aclose())
+                if self.http_async:
+                    self.runner.run(self.http_async.aclose())
+            finally:
+                self.runner.close()
 
 
 def safe_text(value):
@@ -202,7 +323,7 @@ def context(store, selected, candidates=None, prior=None):
         item={k:r[k] for k in ("id","source","record","data")}
         length=len(json.dumps(item,ensure_ascii=False))
         if size+length>45000:
-            continue
+            raise ModelFailure("context_limit: retrieved evidence exceeds 45000 characters. No partial payload sent.")
         shown.append(item)
         size+=length
     return {"selected_signals":[a["id"] for a in selected],"retrieved_evidence":shown,
@@ -312,7 +433,7 @@ def assess(raw,candidates,visible,store,tools):
 
 
 def investigate_llm(bundle, model_name, provider="local", allow_external=False, alert_id=None,
-                    max_calls=16, seconds=60, llm=None, allow_fallback=False):
+                    max_calls=16, seconds=600, llm=None, allow_fallback=False, request_timeout=180):
     try:
         from langgraph.graph import StateGraph, START, END
         from langsmith import tracing_context
@@ -320,7 +441,7 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
         raise ModelFailure("Install requirements-ai.txt before using LangGraph.") from None
     started=time.monotonic()
     store=EvidenceStore(bundle,max_calls=max_calls)
-    client=ModelClient(provider,model_name,allow_external,llm,seconds)
+    client=ModelClient(provider,model_name,allow_external,llm,seconds,request_timeout)
     try:
         store.read("alerts")
         store.read("config")

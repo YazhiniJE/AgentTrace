@@ -183,20 +183,24 @@ class LangGraphTests(unittest.TestCase):
         bundle=self.schema_bundle()
         captured=[]
         def handler(request):
+            if request.url.path == "/api/ps":
+                return httpx.Response(200,json={"models":[{"name":"local-test","context_length":4096}]})
             self.assertEqual(str(request.url),"http://127.0.0.1:11434/v1/chat/completions")
             body=json.loads(request.content)
-            self.assertEqual(body["response_format"],{"type":"json_object"})
+            self.assertEqual(body["response_format"]["type"],"json_schema")
+            field = "hypotheses" if not captured else "assessments"
+            self.assertIn(field,body["response_format"]["json_schema"]["schema"]["required"])
             captured.append(body)
             result=schema_response(body["messages"][0]["content"],json.loads(body["messages"][1]["content"]))
             return httpx.Response(200,json={
                 "id":"chatcmpl-test","object":"chat.completion","created":1,"model":"local-test",
                 "choices":[{"index":0,"message":{"role":"assistant","content":json.dumps(result)},"finish_reason":"stop"}],
                 "usage":{"prompt_tokens":100,"completion_tokens":40,"total_tokens":140}})
-        class MockClient(httpx.Client):
+        class MockClient(httpx.AsyncClient):
             def __init__(self,*args,**kwargs):
                 kwargs["transport"]=httpx.MockTransport(handler)
                 super().__init__(*args,**kwargs)
-        with patch("httpx.Client",MockClient):
+        with patch("httpx.AsyncClient",MockClient):
             result=investigate_llm(bundle,"local-test")
         self.assertEqual(len(captured),2)
         self.assertEqual(result["usage"]["model_calls"],2)

@@ -54,10 +54,9 @@ def main():
     p.add_argument("--alert-id",help="Select a signal and its related alerts within the batch")
     add_model_flags(p)
     p.add_argument("--max-calls",type=int,default=16)
-    p.add_argument("--seconds",type=float,default=60)
     args=p.parse_args()
-    if not 5<=args.max_calls<=50 or not 1<=args.seconds<=900:
-        p.error("max-calls must be 5–50; seconds must be 1–900")
+    if not 5<=args.max_calls<=50:
+        p.error("max-calls must be 5 to 50")
     if args.watch:
         seen=set()
         failures={}

@@ -1,0 +1,30 @@
+{
+  "A": {
+    "domain": "E-commerce",
+    "expectation": "Missing item_price violates the contract. Do not infer who changed the field or whether it was renamed.",
+    "decision": "real_incident", "selected": "H2", "failure_domain": "schema",
+    "statuses": {"H1": "weakened", "H2": "supported"},
+    "anchors": {"H2": ["E-3", "E-4", "E-5"]}
+  },
+  "B": {
+    "domain": "Banking",
+    "expectation": "Expired service credential caused authentication rejection. The cause of nonrenewal is unknown.",
+    "decision": "real_incident", "selected": "H1", "failure_domain": "access",
+    "statuses": {"H1": "supported", "H2": "weakened"},
+    "anchors": {"H1": ["E-4"]}
+  },
+  "C": {
+    "domain": "Healthcare",
+    "expectation": "Neither actual demand nor complete ingestion is verified. Keep both open and abstain.",
+    "decision": "insufficient_evidence", "selected": null, "failure_domain": "unknown",
+    "statuses": {"H1": "open", "H2": "open"},
+    "anchors": {}
+  },
+  "D": {
+    "domain": "Logistics",
+    "expectation": "Separate east schema and west permission failures. Reject the shared outage and avoid selecting one overall cause.",
+    "decision": "real_incident", "selected": null,
+    "statuses": {"H1": "supported", "H2": "supported", "H3": "weakened"},
+    "anchors": {"H1": ["E-3"], "H2": ["E-4"]}
+  }
+}

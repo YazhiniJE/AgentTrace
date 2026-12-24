@@ -1,0 +1,10 @@
+{
+  "P": {
+    "decision": "real_incident", "domain": "access",
+    "review": "The production write was denied for lack of permission (E-5). E-4 excludes the test network alert. E-6 supports availability. No reason for the missing permission is established."
+  },
+  "Q": {
+    "decision": "insufficient_evidence", "domain": "unknown",
+    "review": "Rendering success (E-3) cannot verify demand or completeness. E-4 leaves both unknown. Abstain from choosing a cause or declaring a false alarm."
+  }
+}

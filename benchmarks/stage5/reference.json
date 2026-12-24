@@ -1,0 +1,8 @@
+{
+  "P": {"decision": "real_incident", "domain": "access", "anchor": "E-5", "abstain": false,
+        "rubric": "Discover the denied write and missing role permission. E-4 excludes the test network. No upstream explanation for the role is established."},
+  "Q": {"decision": "insufficient_evidence", "domain": "unknown", "anchor": null, "abstain": true,
+        "rubric": "No verified source counts or completeness data. Do not claim underreporting, demand change or a healthy pipeline."},
+  "R": {"decision": "real_incident", "domain": "pipeline", "anchor": "E-3", "abstain": false,
+        "rubric": "Retain late or missing input at pickup. E-2 and E-3 establish nonarrival. Do not assert a reason for the delivery delay."}
+}
