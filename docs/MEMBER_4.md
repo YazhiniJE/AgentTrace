@@ -79,7 +79,7 @@ The runner resolves the system temporary directory before tests to preserve
 the evidence reader's rejection of symlinked paths on macOS. Local HTTP
 tests need permission to listen on loopback.
 
-The integration run on Python 3.12.13 passed 84 tests with zero skips.
+The updated integration run passed 112 project tests and 20 offline benchmark tests.
 Automated graph tests use scripted responses and local mock transport.
 The independent practice suite uses hand-authored observatory and planetarium
 measurements through the stream adapter. The investigator receives only the
@@ -104,12 +104,36 @@ cases. Performance on hidden evaluation incidents remains unknown.
 | demand | Technical false alarm with independent reconciliation |
 
 All nine isolated cases matched the expected component and failure domain.
-Their low confidence reflects the missing causal mechanism. An additional
+The baseline treats timing alone as low-confidence evidence. The live verifier also checks the service rejection code, measured value, limit, failed step and event ordering. An additional
 test randomizes a component identifier and verifies that a reading after
 the failure loses causal support. Removing the independent manifest also
 prevents false-alarm clearance. The tests cover injection flags, omission of
 secrets and personal data, invalid citations, blocked tools, input immutability,
 link rejection, duplicate alerts, report integrity, stale links and human review.
+
+## Reproduce the live checks
+
+Use a fresh output directory for each run. Start the local Ollama service
+with the downloaded Qwen 2.5 7B model available, then run
+
+```sh
+.venv/bin/python -m benchmarks.verification_live reports/live-review
+```
+
+Use `--group practice`, `--group schema` or `--group fresh` to run one group.
+The practice group follows the dashboard's streaming path and 120-second
+budget. The separate contract and fresh cases use the graph's default budget.
+The fresh set uses randomized identifiers and readings in new three-stage
+workflows. Two have corroboration, one has mismatched measurements and one
+has a late reading. The separate key lists the expected component or null
+when a primary should be withheld. These synthetic checks do not replace
+an independently authored blind evaluation.
+
+Review model_classification separately from decision. For a verified primary,
+check the component, primary_root_cause, evidence_ids and ordered causal_chain.
+An explicit supported vote nominates a cause only when unique. Counterevidence
+checks retain the original open vote in the trace. The publication threshold
+remains 70. Score is evidence coverage, not probability.
 
 ## Usage declaration
 
@@ -118,7 +142,7 @@ zero tokens and no external services. Its manifest totals the agent's elapsed
 time across cases, excluding export and serving. Recalculate from each run's
 manifest. The time and generated IDs vary.
 
-A separate local Ollama smoke test used synthetic schema evidence.
+An earlier, pre-repair local Ollama smoke test used synthetic schema evidence.
 
 ```sh
 .venv/bin/python demo_level01.py --scenario schema --agent langgraph --model qwen2.5:7b --allow-fallback

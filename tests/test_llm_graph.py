@@ -48,6 +48,17 @@ def schema_response(prompt,payload):
             "missing_evidence":[],"requests":[]}
 
 
+def contract_response(payload):
+    """Local structured wire format used by the two transport tests."""
+    if "comparisons" not in payload:
+        return dict(hypotheses=[dict(id="H1", test="columns"), dict(id="H2", test="input_count")],
+                    requests=[dict(tool="get_recent_changes")])
+    return dict(execution_status="FAILED", missing_required_field="unit_price",
+                assessments=[dict(id="H1", test="columns", vote="supported", reason="Required field absent"),
+                             dict(id="H2", test="input_count", vote="weakened", reason="Counts agree")],
+                first_affected_component="transformation", missing_evidence=[], requests=[])
+
+
 class ScriptedModel:
     def __init__(self,responder):
         self.responder=responder
@@ -86,7 +97,7 @@ class LangGraphTests(unittest.TestCase):
         events, checkpoints = [], []
 
         async def stream(messages, **options):
-            raw = schema_response(messages[0][1], json.loads(messages[1][1]))
+            raw = contract_response(json.loads(messages[1][1]))
             raw["unused"] = "PRIVATE_MARKER"
             for char in json.dumps(raw):
                 yield AIMessageChunk(content=char)
@@ -284,7 +295,7 @@ class LangGraphTests(unittest.TestCase):
             field = "hypotheses" if not captured else "assessments"
             self.assertIn(field,body["response_format"]["json_schema"]["schema"]["required"])
             captured.append(body)
-            result=schema_response(body["messages"][0]["content"],json.loads(body["messages"][1]["content"]))
+            result=contract_response(json.loads(body["messages"][1]["content"]))
             return httpx.Response(200,json={
                 "id":"chatcmpl-test","object":"chat.completion","created":1,"model":"local-test",
                 "choices":[{"index":0,"message":{"role":"assistant","content":json.dumps(result)},"finish_reason":"stop"}],

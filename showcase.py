@@ -27,6 +27,14 @@ PROBES = {
     "library": ("renderer", "runtime", "library_major", 6, 7),
 }
 CASES = (*PROBES, "incomplete", "contradiction", "quiet", "demand", "concurrent")
+# Service-side event captured separately from the monitoring snapshot.
+ERRORS = {
+    "schedule": ("PREREQUISITE_BLOCKED", 3, 4), "catalog": ("TYPE_CHECK_REJECTED", 2, 0),
+    "join": ("JOIN_CARDINALITY_REJECTED", 951, 317), "region": ("REGION_TIMEOUT", 1740, 85),
+    "session": ("SESSION_REJECTED", 0, 1), "memory": ("OOM_TERMINATED", 3, 0),
+    "gateway": ("HTTP_REQUEST_REJECTED", 503, 204), "quality": ("RANGE_CHECK_REJECTED", 19, 0),
+    "library": ("INCOMPATIBLE_LIBRARY", 7, 6),
+}
 STAMP = "2026-11-08T03:14:"
 
 
@@ -58,7 +66,10 @@ def make_case(path, case):
             if case == "contradiction":
                 readings.append(dict(readings[-1], reading={field: normal}))
             if case != "incomplete":
-                logs.append(dict(component=node, timestamp=STAMP+"20Z", event="failed"))
+                event = dict(component=node, timestamp=STAMP+"20Z", event="failed")
+                if key in ERRORS:
+                    event["error_type"], event["measured"], event["limit_value"] = ERRORS[key]
+                logs.append(event)
         nodes.append(dict(component="sky_map", upstream=[s["component"] for s in nodes],
                           status="SUCCESS" if case == "quiet" else "SKIPPED"))
         data = convert(dict(batch_id=batch, timestamp=STAMP+"32Z", steps=nodes,
@@ -89,10 +100,10 @@ def overview(rows, totals):
             {links}</section>""")
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Incident Intelligence | Practice reviews</title>
+    <title>AgentTrace | Practice reviews</title>
     <style>{(ROOT/'dashboard.css').read_text(encoding='utf8')}
     .cases{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}}</style>
-    <main><small>INCIDENT INTELLIGENCE · LEVEL 01</small><h1>Practice reviews</h1>
+    <main><small>AgentTrace · LEVEL 01</small><h1>Practice reviews</h1>
     <p>{len(rows)} synthetic cases · Deterministic mode · {totals['tool_calls']} tool calls ·
     {totals['model_calls']} model calls · <a href="manifest.json">Usage manifest</a></p>
     <div class="cases">{''.join(cards)}</div></main></html>"""

@@ -14,9 +14,36 @@ PLATFORM_STATES = {
 }
 
 
+def service_tests(store, visible):
+    from .telemetry import SIGNALS
+    from .measurements import REJECTIONS
+    tests = {}
+    for row in store.retrieved.get("observations", []):
+        data = row["data"]
+        comp = data.get("component")
+        c = data.get("comparison", {})
+        name = c.get("attribute")
+        domain, fields = SIGNALS.get(data.get("source_kind"), (None, ""))
+        if not comp or name not in REJECTIONS or name not in fields.split():
+            continue
+        logs = [r["id"] for r in store.retrieved.get("logs", [])
+                if r["data"].get("component") == comp and "error_type" in r["data"]]
+        ids = [row["id"], *logs, *store.refs("run","config")]
+        if not logs or not set(ids) <= visible or len(tests) >= 4:
+            continue
+        statement = f"{comp} failed because {REJECTIONS[name][1]}"
+        tests[f"check_{len(tests)}"] = dict(statement=statement, domain=domain, evidence_ids=ids,
+            causal_chain=[dict(claim=statement,evidence_ids=[row["id"],*logs]),
+                          dict(claim=f"{comp} failed",evidence_ids=store.refs("run"))])
+    if tests:
+        tests["healthy"] = dict(statement="All tasks completed successfully", domain="unknown",
+                                evidence_ids=store.refs("run"), causal_chain=[])
+    return tests
+
+
 def comparisons(store, visible):
     if not all(store.first(k) for k in ("source", "manifest", "metrics", "run")):
-        return {}
+        return service_tests(store, visible)
     tests = {}
 
     def add(key, statement, domain, first, left, outcome, right):
@@ -54,6 +81,11 @@ def operands(store, tests):
     """Project raw comparisons side by side, without verdicts or ranking."""
     source, manifest, metrics = (store.first(k) for k in ("source","manifest","metrics"))
     data = {}
+    if "healthy" in tests:
+        data["service_events"] = [
+            {k: r["data"][k] for k in ("component","event","error_type","measured","limit_value","comparison")
+             if k in r["data"]} for kind in ("logs","observations") for r in store.retrieved.get(kind, [])
+             if any(r["id"] in t["evidence_ids"] for t in tests.values())]
     if "columns" in tests:
         expected = store.first("config")["expected_schema"]
         present = source["columns"]
@@ -100,20 +132,21 @@ def decoding(fmt, stage, tests, candidates, components):
         # free-text proposal cannot silently modify its meaning.
         del fields["statement"]
         props["novel_hypothesis"] = {"type":["string","null"]}
-        rows.update(minItems=2, maxItems=4)
+        rows.update(minItems=2, maxItems=min(4,len(tests)) if 'healthy' in tests else 4)
         item["required"] = ["id","test"]
     else:
         ids = [h["id"] for h in candidates]
         fields["id"] = {"enum": ids}
-        fields["status"] = {"enum":["supported","weakened","open","ruled_out"]}
+        fields.pop("status")
         # Emit the ID and test before judging it.
-        fields["status"] = fields.pop("status")
+        fields["vote"] = {"enum":["supported","weakened","open","ruled_out"]}
         fields["reason"] = fields.pop("reason")
         item["required"] = list(fields)
         rows.update(minItems=len(ids), maxItems=len(ids))
         for key in ("failure_domain","root_cause","causal_chain"):
             del props[key]
-        props["selected_hypothesis"] = {"enum":[*ids,None]}
+        # A single primary vote replaces two independently generated choices.
+        del props["selected_hypothesis"]
         props["first_affected_component"] = {"enum":[*sorted(components),None]}
         del props["decision"]
         props["platform_state"] = {"enum": list(PLATFORM_STATES)}
@@ -127,6 +160,13 @@ def bind(raw, tests, candidates=None):
     items = raw[name]
     if not any("test" in x for x in items):
         return raw
+    if candidates is not None and any("vote" in x for x in items):
+        # Explicit voting protocol. Preserve legacy selections verbatim.
+        if "selected_hypothesis" in raw or any("status" in x or "vote" not in x for x in items):
+            return None
+        votes = [x.get("id") for x in items if x["vote"] == "supported"]
+        raw = dict(raw, selected_hypothesis=votes[0] if len(votes) == 1 else None)
+        items = [dict(x, status=x["vote"]) for x in items]
     by_id = {h["id"]: h for h in candidates or []}
     expanded = []
     for item in items:
@@ -174,3 +214,38 @@ def bind(raw, tests, candidates=None):
     return dict(raw, assessments=expanded, root_cause=test.get("statement",""),
                 failure_domain=test.get("domain","unknown"), causal_chain=chain,
                 missing_evidence=raw.get("missing_evidence", []))
+
+
+def contract_format(fmt, required=None):
+    """Ask for independently checkable observations before the votes."""
+    schema = fmt["json_schema"]["schema"]
+    props = schema["properties"]
+    del props["platform_state"]
+    schema["properties"] = {
+        "execution_status": {"enum": ["FAILED", "SUCCESS", "UNKNOWN"]},
+        "missing_required_field": {"enum": [*(required or []), None]},
+        **props,
+    }
+    if required is None:
+        del schema["properties"]["missing_required_field"]
+    schema["required"] = list(schema["properties"])
+
+
+def contract_ballot(raw, inputs):
+    """Reject inconsistent ballots. Never change a vote to fit the evidence."""
+    states = {"FAILED": "technical_failure", "SUCCESS": "healthy_and_reconciled", "UNKNOWN": "unknown"}
+    status = raw.get("execution_status")
+    if (not isinstance(status, str) or status not in states or status != inputs["execution"]["status"]
+            or "platform_state" in raw or "decision" in raw):
+        return None
+    if "columns" in inputs:
+        absent = inputs["columns"]["expected_only"]
+        if "missing_required_field" not in raw or raw["missing_required_field"] not in (absent or [None]):
+            return None
+    if status == "SUCCESS":
+        rows = inputs.get("rows", {})
+        values = inputs.get("values", {})
+        if not (inputs["execution"]["fresh"] and rows and rows["expected"] == rows["delivered"] == rows["published"]
+                and values and values["published"] == values["source"]):
+            return None
+    return dict(raw, platform_state=states[status])

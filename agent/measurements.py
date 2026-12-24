@@ -49,3 +49,30 @@ def supported_measurements(store, upstream):
             if 0 <= delay <= 900:
                 yield domain, component, field, expected, actual, observation["id"], log["id"]
                 break
+
+# Independent service error codes, metric semantics and public interpretations.
+# A coincident deviation without a corresponding rejection remains tentative.
+REJECTIONS = {
+    "completed_predecessors": ("PREREQUISITE_BLOCKED", "required earlier tasks were unfinished"),
+    "type_conflicts": ("TYPE_CHECK_REJECTED", "field types failed the data contract"),
+    "joined_rows": ("JOIN_CARDINALITY_REJECTED", "the join produced the wrong number of rows"),
+    "region_latency_ms": ("REGION_TIMEOUT", "the regional service exceeded its deadline"),
+    "session_valid": ("SESSION_REJECTED", "the sign-in was invalid"),
+    "oom_kills": ("OOM_TERMINATED", "the operating system stopped a process for lack of memory"),
+    "http_status": ("HTTP_REQUEST_REJECTED", "the API returned an error"),
+    "out_of_range_count": ("RANGE_CHECK_REJECTED", "values failed the permitted range check"),
+    "library_major": ("INCOMPATIBLE_LIBRARY", "the library version was incompatible"),
+}
+
+
+def rejection(field, actual, expected, event):
+    spec = REJECTIONS.get(field)
+    if (not spec or event.get("error_type") != spec[0]
+            or event.get("measured") != actual or event.get("limit_value") != expected
+            or not anomalous(field, expected, actual)):
+        return None
+    if field == "session_valid" and (expected, actual) != (1, 0):
+        return None
+    if min(expected, actual) < 0:
+        return None
+    return spec[1]

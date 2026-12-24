@@ -68,6 +68,15 @@ def prove(store, candidates, structural, visible):
                     and row["id"] in finding["evidence_ids"] and comp == finding["component"]):
                 label = f"{comp} {comparison['attribute']}={comparison['actual']} expected {comparison['expected']}"
                 measurements[norm(label)] = dict(finding, observation=row["id"], label=norm(label))
+                from .measurements import rejection
+                for log in store.retrieved.get("logs", []):
+                    if log["id"] not in finding["evidence_ids"] or not finding["id"].startswith("measurement_"):
+                        continue
+                    reason = rejection(comparison["attribute"], comparison["actual"], comparison["expected"], log["data"])
+                    if reason:
+                        claim = f"{comp} failed because {reason}"
+                        measurements[norm(claim)] = dict(finding, label=norm(claim), observation=row["id"],
+                            diagnostic=log["id"], strength=2, cause=claim, missing_evidence=[])
     proofs = {}
     for item in candidates:
         statement = norm(item["hypothesis"])
@@ -89,7 +98,11 @@ def prove(store, candidates, structural, visible):
         item["status"] = "open"
         item["reason"] = "No checked comparison establishes this assessment."
         if status in ("ruled_out", "weakened"):
-            if key == "delivery" and source and h.get("status") == "weakened":
+            if statement == "all tasks completed successfully" and any(
+                    step["status"] == "FAILED" for step in store.first("run").get("steps", [])):
+                needs = refs("run")
+                reason = "The execution history records a failed task."
+            elif key == "delivery" and source and h.get("status") == "weakened":
                 needs = refs("source")
                 reason = "The source file was delivered and read."
             elif key == "demand":
@@ -170,7 +183,7 @@ def check_chain(store, proof, cause, steps):
         text = norm(step["claim"])
         ids = set(step["evidence_ids"])
         role = None
-        if text == proof.get("label") and proof["observation"] in ids:
+        if text == proof.get("label") and proof["observation"] in ids and ("diagnostic" not in proof or proof["diagnostic"] in ids):
             role = "mechanism"
         elif key == "schema" and changes & ids and text in ("input contract changed", "source contract changed"):
             role = "mechanism"

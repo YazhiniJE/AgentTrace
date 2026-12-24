@@ -166,7 +166,7 @@ FIELDS = {
     "metrics": "fresh report_rows report_revenue previous_revenue expected_rows input_rows duration_seconds report_batch_id actual_columns",
     "manifest": "expected_rows source_revenue schema_version",
     "report": "row_count revenue updated_at",
-    "logs": "event level error_type file_present expected_columns actual_columns rows schema_version expected_rows",
+    "logs": "measured limit_value event level error_type file_present expected_columns actual_columns rows schema_version expected_rows",
     "changes": "event previous_version current_version",
     "observations": "domain source_kind outcome",
     "history": "domain outcome status",
@@ -177,7 +177,7 @@ FIELDS = {
     "edge": "upstream downstream",
     "sla": "report_must_match_latest_batch record_count_must_match_source_manifest revenue_drop_fraction",
 }
-NUMBERS = set("report_rows report_revenue previous_revenue expected_rows input_rows duration_seconds source_revenue row_count revenue rows revenue_drop_fraction".split())
+NUMBERS = set("measured limit_value report_rows report_revenue previous_revenue expected_rows input_rows duration_seconds source_revenue row_count revenue rows revenue_drop_fraction".split())
 
 
 def project(kind, record):

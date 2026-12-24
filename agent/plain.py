@@ -44,7 +44,10 @@ def describe(record):
         return " ".join(parts) or f"The run was marked {clean_label(data['status']).lower()}."
     if source == "logs.jsonl":
         if data.get("event") in ("failed", "completed"):
-            return f"The log shows that {node.lower()} {data['event']}."
+            text = f"The log shows that {node.lower()} {data['event']}."
+            if "error_type" in data and "measured" in data and "limit_value" in data:
+                text += f" {clean_label(data['error_type']).capitalize()} ({data['measured']} versus {data['limit_value']})."
+            return text
         if data.get("event") == "delivery_status" and "file_present" in data:
             return "The file arrived." if data["file_present"] else "The expected file was missing."
         return f"{node} recorded the event “{clean_label(data.get('event', 'unknown'))}”."
