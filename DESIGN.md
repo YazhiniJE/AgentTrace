@@ -141,8 +141,7 @@ masks configured sensitive fields, disables tracing, proxies and redirects,
 rejects invalid tool/argument requests, bounds prompt size and never applies
 actions. The source code, configuration and incident evidence remain read-only.
 The external mode requires approved evidence and user-provided API credentials
-in the local environment. Actual language-model inference was not verified
-in development; real graph and client tests use mocked model responses.
+in the local environment. Automated graph tests use mocked responses. A separate [local Qwen run](docs/MEMBER_4.md) detected the incident and withheld a definitive cause.
 Citations are mechanically validated, not formal proofs of entailment.
 
 
@@ -164,4 +163,16 @@ technical identifiers, typed facts and selected comparison states are supported.
 Model-generated narrative still uses heuristic redaction. No semantic DLP or
 hostile concurrent filesystem isolation is guaranteed. Use immutable read-only
 input mounts and trusted technical naming conventions. The dashboard still
-binds to loopback and does not initiate investigations or changes.
+binds to loopback. Its same-origin Ollama button can investigate built-in
+synthetic examples only. The live monitor remains read-only.
+
+
+## Review publication
+
+After writing the four review files, the exporter associates a completed
+diagnosis with the monitored bundle through a content fingerprint. The local
+dashboard reads the matching review, checks its digest and renders the
+decision beside observed signals. Review URLs identify one package so a
+batch change cannot redirect an old citation to new evidence. The practice
+archive includes a static index for offline review. See the [integration
+guide](docs/MEMBER_4.md) for trust boundaries and verification results.

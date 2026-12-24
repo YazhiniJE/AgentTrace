@@ -101,7 +101,7 @@ class WorkloadTests(unittest.TestCase):
         page = dashboard.render(data)
         self.assertIn("settlement", page)
         self.assertNotIn("Revenue", page)
-        self.assertIn("Workload monitor", page)
+        self.assertIn("Needs review", page)
         result = investigate(root)
         history = [e["data"] for e in result["evidence"] if e["source"] == "past_incidents.json"]
         self.assertEqual([r["status"] for r in history], ["SUCCESS"] * 3)

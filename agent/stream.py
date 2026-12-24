@@ -99,5 +99,5 @@ def consume(stream, process):
         with TemporaryDirectory() as tmp:
             for name, content in payload.items():
                 (Path(tmp)/name).write_bytes(content)
-            process(Path(tmp))
+            process(Path(tmp).resolve())
     return rejected

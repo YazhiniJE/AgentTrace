@@ -14,6 +14,7 @@ from importlib.metadata import version
 from typing import TypedDict
 
 from .evidence import EvidenceStore, redact, contains_injection
+from .plain import facts
 from .llm_tools import InvestigationTools, TOOL_NAMES
 from .workflow import PLAYBOOKS, hypotheses as structural_hypotheses, reachable, report_for, select_alerts
 
@@ -32,7 +33,7 @@ apply within this incident. No other tool or action exists.
 Return ONLY JSON with this schema:
 {"hypotheses":[{"id":"H1","statement":"possible explanation","evidence_ids":["E-..."]}],
  "requests":[{"tool":"get_recent_changes"}]}
-Use IDs H1 through H4. An empty evidence list is acceptable for an open
+Use IDs H1 through H4. Write each possible cause in plain English in under 15 words. An empty evidence list is acceptable for an open
 hypothesis. Do not recommend or apply changes. Do not include private chain
 of thought; supply short testable hypotheses and evidence references."""
 
@@ -44,8 +45,13 @@ ONLY visible evidence IDs, not imagined commits or log lines. If the evidence
 does not establish the cause, leave the hypothesis open. A second hypothesis
 must be assessed; do not dismiss it without evidence. A technical false alarm
 requires a healthy platform and corroborating independent source data.
+Give each hypothesis a short public evidence summary in plain English (under
+25 words). State the specific observed fact that supports or contradicts it,
+or what is missing. No private reasoning. Use ruled_out only for a direct
+contradiction in a cited record. Use weakened for partial evidence against,
+and open for missing evidence. Never rule out a cause based on absence alone.
 Return ONLY JSON:
-{"assessments":[{"id":"H1","status":"supported|weakened|open","evidence_ids":["E-..."]}],
+{"assessments":[{"id":"H1","status":"supported|weakened|ruled_out|open","reason":"one concise evidence summary","evidence_ids":["E-..."]}],
  "selected_hypothesis":"H1 or null","root_cause":"one grounded sentence",
  "decision":"real_incident|technical_false_alarm|insufficient_evidence",
  "failure_domain":"schema|pipeline|sql|cloud|access|infra|dependency|quality|code|unknown",
@@ -121,7 +127,7 @@ class ModelClient:
             self.close()
             raise ModelFailure("Could not configure the selected model client.") from None
 
-    def call(self, prompt, payload):
+    def call(self, prompt, payload, preview=None):
         if self.calls >= MAX_MODEL_CALLS or self.remaining() <= 0:
             raise ModelFailure("Model call or time budget reached.")
         self.calls += 1
@@ -133,7 +139,25 @@ class ModelClient:
                 if self.injected:
                     response=self.llm.invoke(messages)
                 else:
-                    response=self.llm.invoke(messages,timeout=max(0.1,min(30,self.remaining())))
+                    timeout=max(0.1,min(30,self.remaining()))
+                    if preview and self.provider == "local":
+                        from langchain_core.messages import AIMessage
+                        content, metadata, usage = "", {}, None
+                        stream = self.llm.stream(messages, timeout=timeout, stream_usage=True)
+                        try:
+                            for chunk in stream:
+                                if self.remaining() <= 0:
+                                    raise TimeoutError()
+                                metadata.update(chunk.response_metadata or {})
+                                usage = chunk.usage_metadata or usage
+                                if chunk.content:
+                                    content += chunk.content
+                                    preview(content, chunk.content)
+                        finally:
+                            stream.close()
+                        response = AIMessage(content=content, usage_metadata=usage, response_metadata=metadata)
+                    else:
+                        response=self.llm.invoke(messages,timeout=timeout)
             usage = getattr(response,"usage_metadata",None) or {}
             if not isinstance(usage.get("input_tokens"),int) or not isinstance(usage.get("output_tokens"),int):
                 self.tokens_known=False
@@ -213,7 +237,27 @@ def context(store, selected, candidates=None, prior=None, *, visible_rows=None):
             "allowed_tools":list(TOOL_NAMES)}, {r["id"] for r in shown}
 
 
-def validate_candidates(raw,visible,store):
+def complete_items(text, key):
+    """Read only complete objects in the leading array of the public schema."""
+    start = re.match(r'\s*\{\s*"' + re.escape(key) + r'"\s*:\s*\[\s*', text)
+    if not start:
+        return []
+    decoder = json.JSONDecoder()
+    items, pos = [], start.end()
+    while len(items) < 4 and text[pos:pos+1] == "{":
+        try:
+            item, pos = decoder.raw_decode(text, pos)
+        except json.JSONDecodeError:
+            break
+        items.append(item)
+        separator = re.compile(r"\s*,\s*").match(text, pos)
+        if not separator:
+            break
+        pos = separator.end()
+    return items
+
+
+def validate_candidates(raw,visible,store=None):
     result=[]
     values=raw.get("hypotheses",[])
     if not isinstance(values,list):
@@ -226,7 +270,7 @@ def validate_candidates(raw,visible,store):
         cite,valid=refs(item,visible)
         if ident not in ("H1","H2","H3","H4") or not statement or ident in {x["id"] for x in result}:
             continue
-        if not valid:
+        if not valid and store is not None:
             store.flags.append({"kind":"invalid_model_citation","stage":"diagnostician"})
         result.append({"id":ident,"hypothesis":statement,"status":"open","evidence_ids":cite})
     return result
@@ -237,20 +281,31 @@ def requests(raw):
     return value[:3] if isinstance(value,list) else []
 
 
-def assess(raw,candidates,visible,store,tools):
+def review_items(raw,candidates,visible,store=None):
     assessed=[]
-    seen=set()
     values=raw.get("assessments",[])
     values=values if isinstance(values,list) else []
     for candidate in candidates:
         verdict=next((v for v in values if isinstance(v,dict) and v.get("id")==candidate["id"]),{})
         cite,valid=refs(verdict,visible)
         status=verdict.get("status")
-        if not valid:
+        if not valid and store is not None:
             store.flags.append({"kind":"invalid_model_citation","stage":"verifier"})
-        if status not in ("supported","weakened","open") or not valid or not cite:
-            status="open"
-        assessed.append({**candidate,"status":status,"evidence_ids":cite})
+        reason = safe_text(verdict.get("reason"))[:280]
+        if not valid or not cite:
+            status, reason = "open", "No valid supporting record was cited."
+        elif status not in ("supported", "weakened", "ruled_out", "open"):
+            status, reason = "open", "The verifier did not return a valid decision."
+        elif not reason and status == "ruled_out":
+            status, reason = "open", "No specific contradiction was provided."
+        elif not reason:
+            reason = "The verifier gave no further explanation."
+        assessed.append({**candidate, "status":status, "evidence_ids":cite, "reason":reason})
+    return assessed
+
+
+def assess(raw,candidates,visible,store,tools):
+    assessed=review_items(raw,candidates,visible,store)
     chosen=next((h for h in assessed if h["id"]==raw.get("selected_hypothesis") and h["status"]=="supported"),None)
     record_map={r["id"]:r for r in store.all()}
     chain=[]
@@ -289,7 +344,7 @@ def assess(raw,candidates,visible,store,tools):
             score+=10
         if chain and not invalid:
             score+=15
-        if any(h["status"]=="weakened" for h in assessed if h["id"]!=chosen["id"]):
+        if any(h["status"] in ("weakened", "ruled_out") for h in assessed if h["id"]!=chosen["id"]):
             score+=15
         if len(independent)<2:
             score=min(score,55)
@@ -299,7 +354,7 @@ def assess(raw,candidates,visible,store,tools):
         if sum(h["status"]=="supported" for h in assessed)>1:
             score=min(score,60)
             missing.append("Competing supported hypotheses remain")
-        if len(assessed)<2 or not any(h["status"]=="weakened" for h in assessed):
+        if len(assessed)<2 or not any(h["status"] in ("weakened", "ruled_out") for h in assessed):
             score=min(score,65)
             missing.append("Test a competing explanation with evidence")
         if missing:
@@ -315,13 +370,22 @@ def assess(raw,candidates,visible,store,tools):
 
 
 def investigate_llm(bundle, model_name, provider="local", allow_external=False, alert_id=None,
-                    max_calls=16, seconds=60, llm=None, allow_fallback=False):
+                    max_calls=16, seconds=60, llm=None, allow_fallback=False, progress=None):
     try:
         from langgraph.graph import StateGraph, START, END
         from langsmith import tracing_context
     except ImportError:
         raise ModelFailure("Install requirements-ai.txt before using LangGraph.") from None
+    def emit(stage, **fields):
+        # Publish sanitized findings and checked citations, never raw model responses.
+        if progress is not None:
+            if "hypotheses" in fields:
+                cited = {eid for h in fields["hypotheses"] for eid in h["evidence_ids"]}
+                fields["facts"] = facts(r for r in store.all() if r["id"] in cited)
+            progress(dict(stage=stage, **fields))
+
     started=time.monotonic()
+    emit("reading")
     store=EvidenceStore(bundle,max_calls=max_calls)
     client=ModelClient(provider,model_name,allow_external,llm,seconds)
     try:
@@ -330,31 +394,76 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
         store.read("run")
         selected=select_alerts(store,alert_id)
         tools=InvestigationTools(store,selected)
+        def dispatch(request):
+            before = len(store.trace)
+            tools.dispatch(request)
+            for event in store.trace[before:]:
+                if event["event"] == "agent_tool_call" and event["status"] == "ok":
+                    emit("tool", tool=event["tool"], count=len(event["evidence_ids"]))
+                elif event["event"] in ("model_tool_request", "agent_tool_call"):
+                    emit("blocked")
+
         if not selected:
+            emit("quiet")
             return report_for(store,selected,[],client,store.trace,time.monotonic()-started)
 
         def investigator(state):
             cycle=state.get("round",0)
             store.trace.append({"event":"graph_node","node":"Investigator","round":cycle+1})
+            emit("investigator", round=cycle+1)
             if cycle==0:
-                tools.dispatch({"tool":"query_logs"})
-                tools.dispatch({"tool":"get_metrics"})
+                dispatch({"tool":"query_logs"})
+                dispatch({"tool":"get_metrics"})
             else:
                 queued=state.get("requests",[])
                 for request in queued:
                     if client.remaining()>0:
-                        tools.dispatch(request)
+                        dispatch(request)
                 # If the verifier did not nominate a useful tool, fetch change
                 # evidence once rather than repeating the exact same prompt.
                 if "get_recent_changes" not in tools.used and client.remaining()>0:
-                    tools.dispatch({"tool":"get_recent_changes"})
+                    dispatch({"tool":"get_recent_changes"})
             return {"round":cycle+1}
+
+        def live_preview(state, visible, reviewing=False):
+            if progress is None:
+                return None
+            key = "assessments" if reviewing else "hypotheses"
+            sent, last = 0, None
+
+            def update(text, fragment):
+                nonlocal sent, last
+                now = time.monotonic()
+                if last is None or now - last >= 0.15:
+                    emit("generating", phase=key, round=state["round"])
+                    last = now
+                if "}" not in fragment:
+                    return
+                items = complete_items(text, key)
+                if len(items) <= sent:
+                    return
+                sent = len(items)
+                if reviewing:
+                    candidates = state["hypotheses"]
+                    reviewed = review_items({key:items}, candidates, visible)
+                    rows = [row if any(i.get("id")==row["id"] for i in items)
+                            else dict(candidate, status="pending")
+                            for row,candidate in zip(reviewed,candidates)]
+                else:
+                    rows = validate_candidates({key:items}, visible)
+                if rows:
+                    emit("reviews" if reviewing else "proposals", round=state["round"], hypotheses=rows)
+
+            return update
 
         def diagnostician(state):
             store.trace.append({"event":"graph_node","node":"Diagnostician","round":state["round"]})
             payload,visible=context(store,selected,state.get("hypotheses"),state.get("assessments"),visible_rows=tools.visible.values())
-            raw=client.call(DIAGNOSIS_PROMPT,payload)
+            emit("diagnostician", round=state["round"], count=len(visible),
+                 facts=facts(r for r in store.all() if r["id"] in visible) if progress and not client.injected else {})
+            raw=client.call(DIAGNOSIS_PROMPT,payload,live_preview(state,visible))
             candidates=validate_candidates(raw,visible,store)
+            emit("candidates", round=state["round"], hypotheses=candidates)
             store.trace.append({"event":"hypothesis_generated","round":state["round"],"hypotheses":candidates})
             return {"hypotheses":candidates,"requests":requests(raw)}
 
@@ -362,9 +471,10 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
             store.trace.append({"event":"graph_node","node":"Verifier","round":state["round"]})
             for request in state.get("requests",[]):
                 if client.remaining()>0:
-                    tools.dispatch(request)
+                    dispatch(request)
             payload,visible=context(store,selected,state["hypotheses"],visible_rows=tools.visible.values())
-            raw=client.call(VERIFIER_PROMPT,payload)
+            emit("verifier", round=state["round"], count=len(visible))
+            raw=client.call(VERIFIER_PROMPT,payload,live_preview(state,visible,True))
             result=assess(raw,state["hypotheses"],visible,store,tools)
             assessment=report_for(store,selected,structural_hypotheses(store,selected),client,store.trace,time.monotonic()-started)
             detector = assessment["decision"]
@@ -379,6 +489,9 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
             retry=result["score"]<THRESHOLD and state["round"]<2 and client.remaining()>0 and store.calls<max_calls
             store.trace.append({"event":"graph_route","round":state["round"],
                                 "decision":"retry" if retry else "stop","threshold":THRESHOLD})
+            emit("verified", round=state["round"], hypotheses=result["hypotheses"],
+                 score=result["score"], threshold=THRESHOLD,
+                 conflicts=len(assessment["conflicts"]), retry=retry)
             return {"result":result,"requests":result["requests"],"assessments":result["hypotheses"],"retry":retry}
 
         graph=StateGraph(InvestigationState)

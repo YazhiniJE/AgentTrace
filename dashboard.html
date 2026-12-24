@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Incident Intelligence</title>
+<style><!--styles--></style>
+<script defer src="/dashboard.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <strong class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M5 17h5l4-10 5 18 3-8h5" fill="none" stroke="#0b2725" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>Incident Intelligence</strong>
+  <span class="safe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v5q0 6 8 10 8-4 8-10V6Z"/><path d="m8.5 12 2.5 2.5 5-5"/></svg>Read only</span>
+</div></header>
+<main class="wrap">
+  <div class="toolbar">
+    <div class="picker"><label for="case">Test case</label>
+      <select id="case"><optgroup label="14 demo cases"><!--options--></optgroup><option value="live">Live monitor</option></select>
+    </div>
+    <div id="controls" hidden>
+      <button id="run" class="primary">Run</button>
+    </div>
+  </div>
+  <div id="notice" role="alert"></div>
+  <section id="ready" hidden>
+    <svg class="illustration" viewBox="0 0 320 156" aria-hidden="true">
+      <defs><pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1" fill="#395454"/></pattern>
+        <linearGradient id="page" x2="0" y2="1"><stop stop-color="#233d42"/><stop offset="1" stop-color="#152729"/></linearGradient>
+      </defs>
+      <rect x="14" y="14" width="292" height="126" fill="url(#dots)"/>
+      <g fill="none" stroke="#447e79" stroke-width="1.5"><path d="M42 75h36l18-18h28m80 44h24l17-17h34"/><circle cx="39" cy="75" r="4"/><circle cx="283" cy="84" r="4"/></g>
+      <g stroke="#508883" fill="#142426"><rect x="108" y="29" width="86" height="99" rx="10" transform="rotate(-10 151 78)"/><rect x="119" y="22" width="86" height="103" rx="10" fill="url(#page)"/></g>
+      <g fill="none" stroke-linecap="round" stroke-width="3"><path d="M134 42h40m-40 12h54m-54 12h22m-22 34h15m-15 10h26" stroke="#5b898a"/>
+        <circle cx="185" cy="85" r="26" fill="#112528" stroke="#83e6cf"/><path d="m204 104 21 21" stroke="#83e6cf" stroke-width="7"/>
+        <path d="M168 86h8l6-12 6 22 5-10h9" stroke="#83e6cf"/></g>
+    </svg>
+    <h1>Ready to investigate</h1>
+    <p>Click Run to watch the AI investigate this case.</p>
+  </section>
+  <section id="workspace" hidden>
+    <div class="runline"><span><span id="mode"></span><i id="signal" aria-hidden="true"></i></span><time id="elapsed"></time></div>
+    <div id="progress" hidden>
+      <ol id="phases"><li>Collect evidence</li><li>Find causes</li><li>Verify</li></ol>
+      <div id="stage" role="status"></div>
+    </div>
+    <nav id="views" aria-label="Investigation views">
+      <button data-view="result">Summary</button>
+      <button data-view="causes">Causes</button>
+      <button data-view="evidence">Evidence</button>
+      <button data-view="activity">Activity</button>
+    </nav>
+    <div id="result"><!--result--></div>
+    <div id="causes" hidden></div><p id="waiting" hidden>Possible causes will appear here as the agent finds them.</p>
+    <div id="evidence" hidden></div>
+    <div id="activity" hidden><ol id="steps"></ol><div id="extra"></div></div>
+  </section>
+</main>
+</body></html>

@@ -1,5 +1,21 @@
 # IncidentIntelligence
 
+## Level 01 demo and verification
+
+Use Python 3.12 from the repository root. The demo uses the standard library.
+Run `python showcase.py --serve` and open [the local monitor](http://127.0.0.1:8088).
+Use the **Test case** dropdown to switch between all 14 demos and the live
+monitor. Select a numbered case and click **Run**. Use **Summary**, **Causes**, **Evidence** and **Activity** to review the case on one page. Downloads are in **Summary**.
+The Run button uses
+the installed `qwen2.5:7b` model and requires Ollama to be running plus the
+optional AI dependencies.
+Extract the printed practice ZIP and open `index.html` to browse all 14 reviews.
+
+Run `python verify.py` for the test suite. Install `requirements-ai.txt` in a
+virtual environment to include the optional model integration tests.
+See [Member 4's demo and submission guide](docs/MEMBER_4.md) for the test
+matrix, model run, review handoff and reproduction commands.
+
 For live platforms use [one shared monitoring stream](docs/STREAM.md). The named domains below are optional simulator fixtures. Replay two different platforms together with `python investigate.py --stream < examples/telemetry.jsonl`.
 
 
@@ -59,7 +75,7 @@ In another terminal:
 python dashboard.py
 ```
 
-Open http://127.0.0.1:8088 in a browser. The dashboard refreshes every four seconds.
+Open http://127.0.0.1:8088 in a browser. The dashboard refreshes every ten seconds.
 Its read-only JSON endpoint is http://127.0.0.1:8088/api/latest.
 It binds to your own computer, not the public internet. Press Ctrl+C to stop it.
 
@@ -136,7 +152,7 @@ in the alert. The report is stale, not falsely presented as a fresh revenue drop
 ## Verify
 
 ```powershell
-python -m unittest discover -s tests -v
+python verify.py
 ```
 
 The tests cover the healthy baseline, each fault, the genuine demand dip,
@@ -369,7 +385,7 @@ Additional native comparison methods may be registered in hypothesis evaluation.
 Run the regression suite:
 
 ```powershell
-python -m unittest discover -s tests -v
+python verify.py
 ```
 
 See [DESIGN.md](DESIGN.md) for the architecture, guardrails, usage and limits.
@@ -420,10 +436,8 @@ python demo_level01.py --scenario schema --agent langgraph --provider local --mo
 ```
 
 The local connection is fixed to loopback `127.0.0.1:11434/v1`, with proxies
-and redirects disabled. No actual local model or API key was available in the
-development environment. The graph and actual ChatOpenAI SDK request/response
-path were tested with scripted responses and a mocked HTTP transport; actual
-inference quality needs your model run.
+and redirects disabled. The automated tests use scripted responses and a local mock HTTP server.
+A separate [local Qwen smoke test](docs/MEMBER_4.md) exercised real inference.
 
 To investigate an alert from the dashboard:
 
@@ -502,7 +516,7 @@ change has a recorded change event, not an invented commit hash.
 ### Run all regression tests
 
 ```powershell
-python -m unittest discover -s tests -v
+python verify.py
 ```
 
 With the AI requirements installed the suite includes graph execution,
