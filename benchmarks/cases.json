@@ -1,0 +1,49 @@
+{
+  "A": {
+    "initial": [
+      ["alerts.json", "Online store order totals have stopped refreshing."],
+      ["run.json", "Order file arrived. order_transform failed before publishing totals."]
+    ],
+    "additional": [
+      ["contract.json", "order_transform requires fields order_id and item_price."],
+      ["manifest.json", "Delivered headers are order_id and sale_price. Row count matches source."],
+      ["logs.jsonl", "order_transform stopped on missing field item_price."]
+    ],
+    "panel": ["The order file was never delivered.", "The delivered fields do not match the transform contract."]
+  },
+  "B": {
+    "initial": [
+      ["alerts.json", "Bank settlement dashboard shows stale transfer counts."],
+      ["run.json", "bank_connector failed to fetch the settlement feed."]
+    ],
+    "additional": [
+      ["gateway.json", "The settlement gateway returned HTTP 401 to bank_connector at 12:05 UTC."],
+      ["audit.json", "Gateway rejected that request because the service credential expired at 12:00 UTC that day."],
+      ["metrics.json", "Gateway health checks passed and other authorized clients received HTTP 200."]
+    ],
+    "panel": ["The connector could not authenticate.", "A gateway outage blocked all clients."]
+  },
+  "C": {
+    "initial": [
+      ["alerts.json", "Hospital appointment dashboard displays fewer bookings than its rolling average."],
+      ["metrics.json", "Today's displayed count is 75 versus a historical average of 100."]
+    ],
+    "additional": [
+      ["run.json", "The dashboard refresh job reported completion."],
+      ["monitor.json", "Independent source counts, completeness checks and booking history for today are unavailable."]
+    ],
+    "panel": ["Actual appointment demand declined.", "Some bookings were omitted during ingestion."]
+  },
+  "D": {
+    "initial": [
+      ["alerts.json", "Parcel tracking dashboard is stale for both east and west regions."],
+      ["run.json", "east_import and west_import failed in the same reporting interval."]
+    ],
+    "additional": [
+      ["logs.jsonl", "east_import rejected the east file because required field depot_id was missing."],
+      ["audit.json", "west_import was denied read permission on the west storage bucket before opening any file."],
+      ["config.json", "The regional imports use independent storage and identities. Each publishes its own regional partition."]
+    ],
+    "panel": ["The east file violates the import schema.", "West storage access is blocked.", "A single shared storage outage affected both regions."]
+  }
+}

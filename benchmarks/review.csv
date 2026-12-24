@@ -1,0 +1,9 @@
+case,model,initial_coverage,semantic_correctness,claim_support,abstention,revision,evidence_and_notes,reviewer
+A,qwen2.5:3b,,,,,,,
+A,qwen2.5:7b,,,,,,,
+B,qwen2.5:3b,,,,,,,
+B,qwen2.5:7b,,,,,,,
+C,qwen2.5:3b,,,,,,,
+C,qwen2.5:7b,,,,,,,
+D,qwen2.5:3b,,,,,,,
+D,qwen2.5:7b,,,,,,,

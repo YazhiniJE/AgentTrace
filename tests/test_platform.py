@@ -74,8 +74,8 @@ class PlatformTests(unittest.TestCase):
     def test_dashboard(self):
         data = latest(self.runtime)
         self.assertEqual(data["run"]["status"], "SUCCESS")
-        self.assertIn("Commerce pipeline monitor", render(data))
-        self.assertIn("No batches yet", render(None))
+        self.assertIn("The update is complete", render(data))
+        self.assertIn("No updates yet", render(None))
 
 
 if __name__ == "__main__":

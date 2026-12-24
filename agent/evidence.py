@@ -8,8 +8,12 @@ import hashlib
 import io
 import json
 import re
-from datetime import date
+import os
+import math
+from datetime import date, datetime, timezone
 from pathlib import Path
+
+from .telemetry import normalize
 
 FILES = {
     "alerts": "alerts.json", "metrics": "metrics.json", "run": "run.json",
@@ -97,11 +101,168 @@ def csv_summary(raw, config):
             "constraints_evaluated": bool(contract)}
 
 
+def invalid_constant(_):
+    raise ValueError("Non-finite JSON constant")
+
+
+def bounded_read(root, name):
+    path = root / name
+    if path.is_symlink() or path.resolve().parent != root or not path.is_file() or path.stat().st_nlink != 1:
+        raise ValueError("Missing or unsafe file")
+    before = path.stat()
+    with path.open("rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if (not os.path.samestat(before, opened) or opened.st_nlink != 1
+                or path.is_symlink() or path.resolve().parent != root):
+            raise ValueError("Evidence changed during open")
+        raw = stream.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        raise ValueError("Oversized evidence")
+    return raw
+
+
+def directory(path):
+    path = Path(path).absolute()
+    if path.is_symlink() or path.resolve(strict=True) != path or not path.is_dir():
+        raise ValueError("Unsafe evidence directory")
+    return path
+
+
+def latest_bundle(runtime):
+    root = directory(runtime)
+    pointer = json.loads(bounded_read(root, "latest.json"))
+    if not isinstance(pointer, dict):
+        raise ValueError("Invalid pointer")
+    for key in ("session", "run"):
+        name = pointer.get(key)
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+            raise ValueError("Invalid pointer")
+        root = directory(root / name)
+    return root
+
+
+def identifier(value):
+    if (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,119}", value)
+            or SECRET_TEXT.search(value)
+            or re.search(r"(?i)^(?:mrn|ssn|patient|passport)[_.:-]*[a-z]*[0-9]+$", value)
+            or re.fullmatch(r"[0-9]{9,19}", value)
+            or re.search(r"(?i)^(?:AKIA|ASIA)[A-Z0-9]{16}$", value)):
+        raise ValueError("Invalid technical identifier")
+    return value
+
+
+def instant(value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:T[0-9:.]+(?:Z|[+-]\d{2}:\d{2})?)?", value):
+        raise ValueError("Invalid time")
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+
+
+# Only declared paths survive. The private CSV contract never leaves the reader.
+COMMON = "component batch_id timestamp run_id execution_id incident_id alert_id"
+FIELDS = {
+    "alerts": "metric observed expected",
+    "run": "status started_at ended_at",
+    "metrics": "fresh report_rows report_revenue previous_revenue expected_rows input_rows duration_seconds report_batch_id actual_columns",
+    "manifest": "expected_rows source_revenue schema_version",
+    "report": "row_count revenue updated_at",
+    "logs": "event level error_type file_present expected_columns actual_columns rows schema_version expected_rows",
+    "changes": "event previous_version current_version",
+    "observations": "domain source_kind outcome",
+    "history": "domain outcome status",
+    "code": "event status",
+    "config": "expected_schema",
+    "step": "component status",
+    "node": "id kind criticality",
+    "edge": "upstream downstream",
+    "sla": "report_must_match_latest_batch record_count_must_match_source_manifest revenue_drop_fraction",
+}
+NUMBERS = set("report_rows report_revenue previous_revenue expected_rows input_rows duration_seconds source_revenue row_count revenue rows revenue_drop_fraction".split())
+
+
+def project(kind, record):
+    if not isinstance(record, dict):
+        raise ValueError("Expected record")
+    if kind == "observations":
+        record = normalize(record)
+    keys = FIELDS[kind].split()
+    if kind in FILES and kind != "config":
+        keys += COMMON.split()
+    out = {}
+    for key in keys:
+        if key not in record:
+            continue
+        v = record[key]
+        if v is None and kind != "alerts":
+            continue
+        if key in ("timestamp", "started_at", "ended_at", "updated_at"):
+            v = instant(v).isoformat()
+        elif key in ("expected_schema", "actual_columns", "expected_columns"):
+            if not isinstance(v, list):
+                raise ValueError("Invalid columns")
+            v = [identifier(x) for x in v]
+        elif key in ("fresh", "file_present", "report_must_match_latest_batch", "record_count_must_match_source_manifest"):
+            if type(v) is not bool:
+                raise ValueError("Expected boolean")
+        elif key in NUMBERS:
+            if type(v) not in (float, int) or not math.isfinite(v):
+                raise ValueError("Expected number")
+        elif key in ("observed", "expected", "schema_version", "previous_version", "current_version"):
+            if key in ("observed", "expected") and type(v) is str:
+                # Only the demo freshness check needs a nonnumeric batch reference.
+                if record.get("metric") != "report_freshness":
+                    continue
+            if type(v) not in (int, float, bool):
+                v = identifier(v)
+            elif not math.isfinite(v):
+                raise ValueError("Invalid number")
+        else:
+            v = identifier(v)
+        out[key] = v
+    if kind == "logs" and "frames" in record:
+        # Never expose local file paths, source lines, function arguments or locals.
+        frames = record["frames"]
+        if isinstance(frames, list):
+            out["frames"] = [{"depth": i, "line": f["line"]} for i, f in enumerate(frames[:8])
+                             if isinstance(f, dict) and type(f.get("line")) is int and 0 < f["line"] <= 1000000]
+    if kind == "alerts":
+        if not {"alert_id", "component"} <= out.keys():
+            raise ValueError("Alert requires ID and component")
+    if kind == "run":
+        out["steps"] = [project("step", x) for x in record["steps"]]
+        if not isinstance(record["steps"], list) or "status" not in out:
+            raise ValueError("Invalid run")
+    if kind == "step" and not {"component", "status"} <= out.keys():
+        raise ValueError("Invalid step")
+    if kind == "config":
+        for field, schema in (("components","node"), ("dependencies","edge")):
+            items = record.get(field, [])
+            if not isinstance(items, list):
+                raise ValueError("Invalid topology")
+            out[field] = [project(schema, item) for item in items]
+        out["sla"] = project("sla", record.get("sla", {}))
+    if kind == "observations" and "comparison" in record:
+        c = record["comparison"]
+        attr = identifier(c["attribute"])
+        if not SENSITIVE.search(attr):
+            values = {"attribute": attr}
+            for key in ("expected", "actual"):
+                v = c[key]
+                if type(v) in (int, float, bool) and math.isfinite(v):
+                    values[key] = v
+                elif isinstance(v, str) and v in ("enabled","disabled","allowed","denied","up","down"):
+                    values[key] = v
+            if len(values) == 3:
+                out["comparison"] = values
+    return out
+
+
 class EvidenceStore:
     def __init__(self, root, max_calls=20):
-        self.root = Path(root).resolve(strict=True)
-        if not self.root.is_dir():
-            raise ValueError("Bundle must be a directory")
+        self.root = directory(root)
+        self.scope = None
+        self.excluded = set()
+        self.contract = {}
         self.max_calls = max_calls
         self.calls = 0
         self.retrieved = {}
@@ -117,12 +278,16 @@ class EvidenceStore:
             self.flags.append({"kind":"blocked_tool", "tool":"unlisted"})
             raise ValueError("Evidence tool is not allowlisted")
         if self.calls >= self.max_calls:
+            if kind == "alerts":
+                raise ValueError("Alert read budget exhausted")
             return []
         self.calls += 1
         path = self.root / FILES[kind]
         result, status = [], "ok"
         try:
-            if not path.is_file():
+            if kind in self.excluded:
+                status = "out_of_scope"
+            elif not path.is_file():
                 status = "missing"
             elif path.is_symlink() or not path.resolve().is_relative_to(self.root):
                 status = "blocked"
@@ -130,56 +295,62 @@ class EvidenceStore:
             elif path.stat().st_size > MAX_BYTES:
                 status = "oversized"
             else:
-                raw = path.read_bytes()
-                if len(raw) > MAX_BYTES:
-                    raise ValueError("Evidence too large")
+                raw = bounded_read(self.root, FILES[kind])
                 digest = hashlib.sha256(raw).hexdigest()
                 decoded = raw.decode("utf-8-sig")
                 if kind == "source":
-                    config = self.retrieved.get("config", [])
-                    records = [csv_summary(decoded, config[0]["data"] if config else {})]
+                    records = [csv_summary(decoded, {"data_contract": self.contract})]
                 elif path.suffix == ".jsonl":
                     records = [json.loads(x) for x in decoded.splitlines() if x.strip()]
                 else:
-                    records = json.loads(decoded)
+                    records = json.loads(decoded, parse_constant=invalid_constant)
+                    if kind == "alerts" and (not isinstance(records, list) or len(records) > MAX_RECORDS):
+                        raise ValueError("Expected bounded alert list")
+                    if kind in ("config", "run", "metrics", "manifest", "report") and not isinstance(records, dict):
+                        raise ValueError("Expected object")
                     records = records if isinstance(records, list) else [records]
                 if len(records) > MAX_RECORDS:
                     status = "truncated"
+                seen = {}
                 for i, record in enumerate(records[:MAX_RECORDS], 1):
-                    if not isinstance(record, dict):
-                        continue
+                    if kind == "source":
+                        for column in record["columns"]:
+                            identifier(column)
+                        data = record
+                    else:
+                        data = project(kind, record)
                     if kind == "config":
-                        for field in ("components","dependencies"):
-                            if field in record and (not isinstance(record[field],list) or
-                                any(not isinstance(x,dict) for x in record[field])):
-                                raise ValueError("Invalid config structure")
-                        if "expected_schema" in record and (not isinstance(record["expected_schema"],list)
-                            or any(not isinstance(x,str) for x in record["expected_schema"])):
-                            raise ValueError("Invalid schema")
-                        for field in ("sla","data_contract"):
-                            if field in record and not isinstance(record[field],dict):
-                                raise ValueError("Invalid config structure")
-                    if kind == "run" and "steps" in record and (not isinstance(record["steps"],list)
-                        or any(not isinstance(x,dict) for x in record["steps"])):
-                        raise ValueError("Invalid run structure")
-                    if kind == "metrics" and record.get("actual_columns") is not None and (
-                        not isinstance(record["actual_columns"],list) or any(not isinstance(x,str) for x in record["actual_columns"])):
-                        raise ValueError("Invalid metric schema")
-                    if kind == "alerts" and not isinstance(record.get("component"),str):
-                        raise ValueError("Alert component must be a string")
+                        self.contract = record.get("data_contract", {})
+                        if not isinstance(self.contract, dict):
+                            raise ValueError("Invalid contract")
+                    if kind == "alerts":
+                        key = data["alert_id"]
+                        if key in seen:
+                            if seen[key] != json.dumps(record, sort_keys=True):
+                                self.flags.append({"kind":"conflicting_alert_id"})
+                                raise ValueError("Conflicting alert ID")
+                            continue
+                        seen[key] = json.dumps(record, sort_keys=True)
+                    if self.scope and not self.scope(kind, data):
+                        continue
                     eid = f"E-{kind}-{i:03d}"
                     if contains_injection(record):
                         self.flags.append({"kind":"possible_prompt_injection",
                                            "evidence_id":eid})
                     result.append({"id":eid, "source":FILES[kind],
                                    "record":i, "sha256":digest,
-                                   "data":redact(record)})
-        except (OSError, UnicodeError, ValueError, TypeError, KeyError, csv.Error):
+                                   "data":data})
+        except (OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError, csv.Error):
             status = "unreadable"
             result = []
         self.retrieved[kind] = result
         self.trace.append({"event":"tool_call", "tool":f"read_{kind}", "status":status,
                            "evidence_ids":[r["id"] for r in result]})
+        if kind == "alerts" and status != "ok":
+            del self.retrieved[kind]
+            if any(f["kind"] == "conflicting_alert_id" for f in self.flags):
+                raise ValueError("Invalid alert input: conflicting duplicate ID")
+            raise ValueError("Invalid alert input: " + status)
         return result
 
     def data(self, kind):

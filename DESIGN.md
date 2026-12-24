@@ -132,15 +132,47 @@ The output includes chronological graph nodes, evidence requests and returns,
 candidate hypotheses and verdicts, prompt digest, actual model identifier,
 provider token counts when returned, dependency versions and wall time.
 
-Three tools only: query_logs (batch execution logs and run history),
+The core tools include query_logs (batch execution logs and run history),
 get_recent_changes (recorded change events and optional code/history metadata)
 and get_metrics (observed metrics, source manifest, schema/quality summary,
-report and typed observations). LangChain OpenAI uses fixed local Ollama or
+report and typed observations). Additional scoped views are listed in [the evidence guide](docs/MEMBER_2.md). LangChain OpenAI uses fixed local Ollama or
 explicitly opted-in OpenAI API endpoints. It suppresses free-form evidence,
 masks configured sensitive fields, disables tracing, proxies and redirects,
 rejects invalid tool/argument requests, bounds prompt size and never applies
 actions. The source code, configuration and incident evidence remain read-only.
 The external mode requires approved evidence and user-provided API credentials
-in the local environment. Actual language-model inference was not verified
-in development; real graph and client tests use mocked model responses.
+in the local environment. Automated graph tests use mocked responses. A separate [local Qwen run](docs/MEMBER_4.md) detected the incident and withheld a definitive cause.
 Citations are mechanically validated, not formal proofs of entailment.
+
+
+## Phase 1 evidence boundaries
+
+The CLI and dashboard share the bounded pointer reader and EvidenceStore.
+The monitor publishes batch IDs on alerts. Both investigators read validated
+alerts, topology and run metadata before selection. Selection prunes the cached
+records, flags and trace references, then filters future reads before they enter
+model context or reports. Only a compatible run with related execution steps
+can supply batch aggregates. Ambiguous mixed runs may lose useful evidence.
+The 15-minute correlation window is a local demo policy, not a guarantee of
+causality. Use separate bundles when IDs, timing or ownership are unclear.
+
+The field schemas in agent/evidence.py define permitted source and nested
+record shapes. CSV constraints stay internal to the reader. Unknown keys,
+message bodies and arbitrary comparison strings are excluded. Only normalized
+technical identifiers, typed facts and selected comparison states are supported.
+Model-generated narrative still uses heuristic redaction. No semantic DLP or
+hostile concurrent filesystem isolation is guaranteed. Use immutable read-only
+input mounts and trusted technical naming conventions. The dashboard still
+binds to loopback. Its same-origin Ollama button can investigate built-in
+synthetic examples only. The live monitor remains read-only.
+
+
+## Review publication
+
+After writing the four review files, the exporter associates a completed
+diagnosis with the monitored bundle through a content fingerprint. The local
+dashboard reads the matching review, checks its digest and renders the
+decision beside observed signals. Review URLs identify one package so a
+batch change cannot redirect an old citation to new evidence. The practice
+archive includes a static index for offline review. See the [integration
+guide](docs/MEMBER_4.md) for trust boundaries and verification results.

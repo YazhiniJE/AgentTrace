@@ -1,6 +1,38 @@
 # IncidentIntelligence
 
+## Level 01 demo and verification
+
+Use Python 3.12 from the repository root. The demo uses the standard library.
+Run `python showcase.py --serve` and open [the local monitor](http://127.0.0.1:8088).
+Use the **Test case** dropdown to switch between all 14 demos and the live
+monitor. Select a numbered case and click **Run**. Use **Summary**, **Causes**, **Evidence** and **Activity** to review the case on one page. Downloads are in **Summary**.
+The Run button uses
+the installed `qwen2.5:7b` model and requires Ollama to be running plus the
+optional AI dependencies.
+Extract the printed practice ZIP and open `index.html` to browse all 14 reviews.
+
+Run `python verify.py` for the test suite. Install `requirements-ai.txt` in a
+virtual environment to include the optional model integration tests.
+See [Member 4's demo and submission guide](docs/MEMBER_4.md) for the test
+matrix, model run, review handoff and reproduction commands.
+
+For live platforms use [one shared monitoring stream](docs/STREAM.md). The named domains below are optional simulator fixtures. Replay two different platforms together with `python investigate.py --stream < examples/telemetry.jsonl`.
+
+
 AI-driven Incident Detection and Root Cause Analysis Agent (hackathon Level 01).
+
+## Multi-domain evidence demo
+
+Run from the repository root with Python 3.10 or newer.
+
+```bash
+python main.py list-scenarios
+python demo_level01.py --domain banking --scenario permission_denied
+python main.py live --domain healthcare --scenario column_renamed --cycles 3 --interval 1
+```
+
+See [the Member 2 guide and test report](docs/MEMBER_2.md) for the 27 new
+offline scenarios, evidence format, read-only tools and evaluation limits.
 
 ## Milestone 1 — reproducible data platform
 
@@ -43,7 +75,7 @@ In another terminal:
 python dashboard.py
 ```
 
-Open http://127.0.0.1:8088 in a browser. The dashboard refreshes every four seconds.
+Open http://127.0.0.1:8088 in a browser. The dashboard refreshes every ten seconds.
 Its read-only JSON endpoint is http://127.0.0.1:8088/api/latest.
 It binds to your own computer, not the public internet. Press Ctrl+C to stop it.
 
@@ -120,7 +152,7 @@ in the alert. The report is stale, not falsely presented as a fresh revenue drop
 ## Verify
 
 ```powershell
-python -m unittest discover -s tests -v
+python verify.py
 ```
 
 The tests cover the healthy baseline, each fault, the genuine demand dip,
@@ -255,8 +287,37 @@ record numbers, SHA-256 hashes and sanitized structured values.
 An input adapter is needed if an organizer's bundle uses a different format.
 Normalize it into the documented filenames and shapes; do not include the
 known root cause or simulator scenario. The native demo formats are visible
-in the per-batch files described above. Files may be absent: the agent reports
-missing evidence and avoids a confident answer.
+in the per-batch files described above. The alert file is required. Other evidence may be absent and can reduce coverage.
+
+#### Phase 1 input and isolation contract
+
+Supply `alerts.json` as an array of up to 250 objects, each with a nonempty
+technical `alert_id` and `component`. Only a valid empty array means no signal.
+Missing, malformed, oversized, ambiguous or unsafe alert inputs raise a validation
+error. Identical records collapse. Reusing an ID with different content invalidates
+the batch. The watcher polls every two seconds and reports three failed attempts
+per run directory before skipping it for this process. After correction, replay
+with `python investigate.py --bundle PATH`.
+
+Use `--alert-id X` to choose the anchor. Without it, the first alert is used.
+Provide matching `batch_id`, `run_id`, `execution_id`, `incident_id` and ISO
+`timestamp` wherever available. Grouping requires matching identifier values and
+presence, matching timestamp presence, a 15-minute window around the anchor,
+and the same component or a directed upstream/downstream relationship.
+Naive times are treated as UTC. Split long or independent executions into separate
+bundles. The watcher processes the default group unless an ID is supplied.
+
+Use technical identifiers of 1-120 ASCII letters, digits, underscores, dots,
+hyphens or colons, starting with a letter, digit or underscore. Never encode
+personal data or credentials in IDs, schema names, labels or measurements.
+The reader projects known fields per source, removes unknown nested fields,
+keeps typed observations and CSV summaries, and drops raw message bodies.
+Some sensitive-looking identifiers are rejected. Use anonymous technical aliases.
+Only use approved synthetic or upstream-sanitized inputs. This filter cannot
+identify every secret disguised as an allowed value. Dashboard responses expose
+sanitized batch state, while investigation packages are scoped to one alert group.
+Files including the latest pointer must be regular, single-link files up to
+1,000,000 bytes. Linked directories and traversal pointers are unsupported.
 
 For heterogeneous incidents, `observations.json` can contain independent
 typed observations from provider metrics, configuration, history, logs or
@@ -324,7 +385,7 @@ Additional native comparison methods may be registered in hypothesis evaluation.
 Run the regression suite:
 
 ```powershell
-python -m unittest discover -s tests -v
+python verify.py
 ```
 
 See [DESIGN.md](DESIGN.md) for the architecture, guardrails, usage and limits.
@@ -347,7 +408,7 @@ python -m pip install -r requirements-ai.txt
 ```
 
 There are only two direct dependencies, LangGraph and LangChain OpenAI.
-ChromaDB is not needed: the three tools query the current incident bundle
+ChromaDB is not needed: the tools query the current incident bundle
 directly. All evidence remains read-only.
 
 **Option 1: approved OpenAI API (requires an API key and API billing credits).**
@@ -374,11 +435,23 @@ reliably to JSON requests. Do not choose a cloud-backed Ollama tag.
 python demo_level01.py --scenario schema --agent langgraph --provider local --model YOUR_INSTALLED_MODEL
 ```
 
-The local connection is fixed to loopback `127.0.0.1:11434/v1`, with proxies
-and redirects disabled. No actual local model or API key was available in the
-development environment. The graph and actual ChatOpenAI SDK request/response
-path were tested with scripted responses and a mocked HTTP transport; actual
-inference quality needs your model run.
+Local LangGraph inference uses loopback `127.0.0.1:11434` with proxies and
+redirects disabled. Ollama must support JSON Schema on `/v1/chat/completions`
+and report the loaded model's context length through `/api/ps`.
+
+Both CLIs accept `--request-timeout 180` per LangGraph call and `--seconds 600`
+for the whole graph (defaults shown, range 1 to 900 seconds each). Each request
+is limited to the remaining investigation time. The graph still allows at
+most four model calls. The baseline retains its 60-second default.
+
+Check `usage.inference` in `diagnosis.json` for per-call times, JSON validation,
+token usage and local context size. The graph rejects oversized evidence
+instead of skipping records. After local inference it rejects responses with
+missing context data or token usage reaching the active window. Increase
+Ollama's context for context errors. Increasing the timeout only helps slow
+requests. The offline tests simulate inference.
+The automated tests use scripted responses and a local mock HTTP server.
+A separate [local Qwen smoke test](docs/MEMBER_4.md) exercised real inference.
 
 To investigate an alert from the dashboard:
 
@@ -413,7 +486,7 @@ The model generates novel hypothesis statements dynamically from safe
 structured evidence; it is not supplied with the simulator's selected
 scenario or the deterministic RCA. The detector's objective classification
 is retained and must agree with the model's classification before a
-high-confidence diagnosis can be shown. The three model-selectable tools are
+high-confidence diagnosis can be shown. The model-selectable tools are
 implemented in `agent/llm_tools.py`:
 
 | Tool | Read-only evidence |
@@ -423,7 +496,7 @@ implemented in `agent/llm_tools.py`:
 | get_metrics(service) | Metrics, manifest, source schema/quality summary, report, typed observations |
 
 The current local adapter only supports the incident batch (time_range=batch);
-metrics are batch-level. Requests are validated against the three allowed tool
+batch aggregates require wildcard service. See [additional views](docs/MEMBER_2.md). Requests are validated against the allowed tool
 names, known component IDs and bounded retrieval count. No arbitrary path,
 shell command, write, URL or operation can be expressed. Tool choices and returned
 evidence IDs are recorded in the chronological trace. This is a simple
@@ -457,7 +530,7 @@ change has a recorded change event, not an invented commit hash.
 ### Run all regression tests
 
 ```powershell
-python -m unittest discover -s tests -v
+python verify.py
 ```
 
 With the AI requirements installed the suite includes graph execution,
@@ -465,3 +538,22 @@ model-selected reads, one low-confidence retry, citation rejection, redaction,
 external authorization, fallback, healthy false alarm and actual LangChain
 HTTP serialization through a mocked transport. Without the optional
 dependencies, AI-only tests are skipped; the baseline still works.
+
+## Counterfactual replay and conflicting evidence
+
+Run these commands from the repository root. They use local synthetic data.
+
+```bash
+python demo_replay.py
+python demo_replay.py --pool 0
+python demo_replay.py --release 3 --gateway 200
+python investigate.py --stream < examples/conflict.jsonl
+```
+
+For the last command in PowerShell use `Get-Content examples/conflict.jsonl | python investigate.py --stream`.
+
+The first three commands investigate a synthetic feed publication and then run a separate offline experiment. The experiment reconstructs settings from the projected evidence, verifies the observed and healthy controls, then resets every subset of changed settings against the same two input rows. Each trial starts fresh. The gateway, release compatibility and connection pool are simulated. Publication uses in-memory SQLite. Defaults model a benign release and pool change plus a rejected request. Setting pool to zero introduces a second blocker. Release 3 models incompatibility. The report lists every trial and the sets of resets for which no smaller subset restored output. Replay is specific to this workload. It cannot prove production causality or change a live system. The agent has no intervention tool.
+
+The last command demonstrates a successful scheduler run with stale output and zero of 10,000 required rows. Stream snapshots may supply metrics, manifest and sla objects using the existing evidence fields. Only declare record_count_must_match_source_manifest when the transformation preserves row count. The check does not assume aggregations preserve input count.
+
+Investigation checks scoped evidence for contradictory delivery records, step/log disagreements, simultaneous measurement discrepancies, output inconsistencies and competing supported explanations. JSON conflicts and HTML reviews show evidence links and follow-up checks. The investigator withholds a unique cause and lowers confidence when a conflict remains. Logs may describe a successful retry, so a disagreement requires review. The check operates on available records within one investigation. It does not assign trust scores to providers or reconcile attempts across windows.

@@ -227,3 +227,17 @@ __marimo__/
 
 # Generated incident review packages
 /reports/
+
+# Local benchmark runs. Keep reviewed test data in benchmarks/fixtures/.
+/benchmarks/results/
+/benchmarks/stage3/dev/
+/benchmarks/stage3/v2/
+/benchmarks/stage3/v3/
+/benchmarks/stage4/dev/
+/benchmarks/stage5/dev/
+/benchmarks/**/replay*/
+/benchmarks/**/run-*/
+/benchmarks/**/new-*/
+/benchmarks/**/blind-*/
+/benchmarks/**/responses.jsonl
+/benchmarks/stage3/revisions.md

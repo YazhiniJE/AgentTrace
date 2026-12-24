@@ -1,0 +1,51 @@
+"""Typed measurements require a separate failed log from the same execution."""
+from .evidence import instant
+
+from .telemetry import SIGNALS
+
+
+def anomalous(field, expected, actual):
+    if any(type(x) not in (int, float) for x in (expected, actual)):
+        return False
+    if field in {"free_mb", "available_slots", "completed_predecessors", "scheduled_starts",
+                 "worker_pool_size", "session_valid", "statement_valid", "write_granted"}:
+        return actual < expected
+    if field in {"http_status", "bigquery_status"}:
+        return 200 <= expected < 300 and 400 <= actual < 600
+    if field in {"joined_rows", "aggregate_total", "unit_total", "library_major"}:
+        return actual != expected
+    return actual > expected
+
+
+def supported_measurements(store, upstream):
+    run = store.first("run")
+    failed = {s["component"] for s in run.get("steps", []) if s["status"] == "FAILED"}
+    batch = run.get("batch_id")
+    if not batch or run.get("status") != "FAILED":
+        return
+    for observation in store.retrieved.get("observations", []):
+        data = observation["data"]
+        component = data.get("component")
+        if component not in upstream or component not in failed or data.get("batch_id") != batch:
+            continue
+        domain, fields = SIGNALS.get(data.get("source_kind"), (None, ""))
+        comparison = data.get("comparison", {})
+        field = comparison.get("attribute")
+        if field not in fields.split() or not data.get("timestamp"):
+            continue
+        expected, actual = comparison["expected"], comparison["actual"]
+        if not anomalous(field, expected, actual):
+            continue
+        for log in store.retrieved.get("logs", []):
+            event = log["data"]
+            if (event.get("component") != component or event.get("event") != "failed"
+                    or event.get("batch_id") != batch or not event.get("timestamp")):
+                continue
+            delay = (instant(event["timestamp"]) - instant(data["timestamp"])).total_seconds()
+            if run.get("started_at") and instant(data["timestamp"]) < instant(run["started_at"]):
+                continue
+            if run.get("ended_at") and instant(event["timestamp"]) > instant(run["ended_at"]):
+                continue
+            if 0 <= delay <= 900:
+                yield domain, component, field, expected, actual, observation["id"], log["id"]
+                break

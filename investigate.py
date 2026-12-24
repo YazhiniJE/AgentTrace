@@ -1,6 +1,6 @@
 """Level 01 CLI: investigate a completed bundle or the local live monitor."""
 import argparse
-import json
+from agent.evidence import EvidenceStore, latest_bundle, directory
 import time
 from pathlib import Path
 
@@ -10,13 +10,25 @@ from agent.report import save
 ROOT=Path(__file__).resolve().parent
 
 
-def latest_bundle(runtime):
-    root=Path(runtime).resolve()
-    pointer=json.loads((root/"latest.json").read_text(encoding="utf-8"))
-    run=(root/pointer["session"]/pointer["run"]).resolve()
-    if not run.is_relative_to(root) or not run.is_dir():
-        raise ValueError("Invalid live monitor pointer")
-    return run
+def poll(args, seen, failures):
+    root = directory(args.runtime)
+    for run in sorted(root.glob("*/*")):
+        if not run.is_dir() or run in seen:
+            continue
+        try:
+            store = EvidenceStore(run)
+            if store.read("alerts"):
+                process(run, args)
+        except (OSError, ValueError, RuntimeError) as exc:
+            failures[run] = failures.get(run, 0) + 1
+            attempt = failures[run]
+            print(f"Invalid or unavailable batch ({type(exc).__name__}), attempt {attempt}/3",
+                  flush=True)
+            if attempt < 3:
+                continue
+            print("Retry limit reached. Inspect input and replay with --bundle.", flush=True)
+        seen.add(run)
+        failures.pop(run, None)
 
 
 def process(bundle,args):
@@ -27,6 +39,8 @@ def process(bundle,args):
     if "confidence_score" in package["diagnosis"]:
         print("Evidence confidence score:",package["diagnosis"]["confidence_score"],"/ 100",flush=True)
     print("Diagnosis:",package["diagnosis"]["what_went_wrong"],flush=True)
+    for conflict in package.get("conflicts", []):
+        print("Conflict:", conflict["claim"], "| Check:", conflict["verify"], flush=True)
     print("Review:",path/"review.html",flush=True)
     return package
 
@@ -34,6 +48,7 @@ def process(bundle,args):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     group=p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--stream",action="store_true",help="Read one monitoring snapshot per line from stdin")
     group.add_argument("--bundle",type=Path,help="Directory containing normalized incident evidence")
     group.add_argument("--latest",action="store_true",help="Investigate latest completed demo batch")
     group.add_argument("--watch",action="store_true",help="Poll for newly completed batches; stop with Ctrl+C")
@@ -42,29 +57,24 @@ def main():
     p.add_argument("--alert-id",help="Select a signal and its related alerts within the batch")
     add_model_flags(p)
     p.add_argument("--max-calls",type=int,default=16)
-    p.add_argument("--seconds",type=float,default=60)
     args=p.parse_args()
-    if not 5<=args.max_calls<=50 or not 1<=args.seconds<=900:
-        p.error("max-calls must be 5–50; seconds must be 1–900")
+    if not 5<=args.max_calls<=50:
+        p.error("max-calls must be 5 to 50")
+    if args.stream:
+        import sys
+        from agent.stream import consume
+        if args.alert_id:
+            p.error("Stream snapshots contain one signal each")
+        if consume(sys.stdin.buffer, lambda bundle: process(bundle, args)):
+            raise SystemExit(1)
+        return
     if args.watch:
         seen=set()
+        failures={}
         print("Watching local monitor for abnormal signals. Ctrl+C stops.",flush=True)
         try:
             while True:
-                root=args.runtime.resolve()
-                for path in sorted(root.glob("*/*/alerts.json")):
-                    run=path.parent.resolve()
-                    if (run in seen or not run.is_relative_to(root)
-                            or path.is_symlink() or path.stat().st_size>1_000_000):
-                        continue
-                    # alerts.json is published last by the demo platform.
-                    try:
-                        alerts=json.loads(path.read_text(encoding="utf-8"))
-                    except (OSError, ValueError):
-                        continue
-                    if alerts:
-                        process(run,args)
-                    seen.add(run)
+                poll(args, seen, failures)
                 time.sleep(2)
         except KeyboardInterrupt:
             return
