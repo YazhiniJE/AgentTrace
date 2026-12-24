@@ -384,18 +384,29 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
         baseline=report_for(store,selected,structural_hypotheses(store,selected),client,store.trace,time.monotonic()-started)
         baseline["hypotheses"]=result["hypotheses"]
         score=result["score"]
-        # Under 70, report only a tentative explanation and list missing evidence.
+          # Under 70, report only a tentative explanation and list missing evidence.
         chosen=result["selected"]
         grounded=bool(chosen and result["root_cause"] and score>=THRESHOLD)
+        
+        # Multi-fault support: separate primary from contributing factors
+        supported_causes = [h for h in result["hypotheses"] if h["status"] == "supported"]
+        primary = supported_causes[0] if supported_causes else None
+        contributing = supported_causes[1:] if len(supported_causes) > 1 else []
+        
         diagnosis={"domain":PLAYBOOKS[result["domain"]]["domain"] if grounded else "Unclassified",
                    "first_affected_component":result["component"] if grounded else None,
                    "what_went_wrong":result["root_cause"] if grounded else "Insufficient evidence for a verified root cause",
                    "tentative_cause":result["root_cause"] if chosen and not grounded else None,
                    "confidence":"high" if score>=85 else "medium" if score>=70 else "low",
                    "confidence_score":score,"confidence_basis":"Heuristic coverage score (0–100), not a calibrated probability; independent sources, cited causal steps, valid component and competing hypothesis assessment",
-                   "evidence_ids":chosen["evidence_ids"] if chosen else [],
+                   "evidence_ids":primary["evidence_ids"] if primary else [],
                    "causal_chain":result["causal_chain"] if grounded else [],
-                   "missing_evidence":result["missing_evidence"] or ([] if grounded else ["Further corroboration required"])}
+                   "missing_evidence":result["missing_evidence"] or ([] if grounded else ["Further corroboration required"]),
+                   # NEW: Multi-fault fields
+                   "primary_root_cause":primary["hypothesis"] if primary else None,
+                   "contributing_factors":[c["hypothesis"] for c in contributing],
+                   "unresolved_hypotheses":[h["hypothesis"] for h in result["hypotheses"] if h["status"]=="open"]}
+        
         baseline["diagnosis"]=diagnosis
         baseline["model_classification"]=result["model_decision"]
         baseline["dependencies"]["potential_downstream_of_first_component"]=reachable(
