@@ -1,0 +1,10 @@
+{
+  "P": [
+    [["alerts.json","Inventory export failed at 09:10 UTC."],["run.json","inventory_writer stopped before publishing the export."],["monitor.json","A network latency warning was posted at 09:09 UTC. Scope was not shown on the alert."]],
+    [["monitor.json","The latency warning applied only to an unrelated test network. The production writer has no route through that network."],["audit.json","Production storage received the inventory_writer request at 09:10 UTC and rejected the write because its role lacked write permission."],["metrics.json","Production storage was reachable. Other authorized writers completed writes during the same minute."]]
+  ],
+  "Q": [
+    [["alerts.json","Transit dashboard shows fewer passenger boardings than usual."],["metrics.json","Displayed total is 800. The historical median for this time is 1000."]],
+    [["run.json","The dashboard refresh completed. Its success flag checks rendering only."],["monitor.json","Independent boarding totals and ingestion completeness measurements for this interval are unavailable."]]
+  ]
+}

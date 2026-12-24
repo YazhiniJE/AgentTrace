@@ -85,7 +85,7 @@ class LangGraphTests(unittest.TestCase):
         from langchain_core.messages import AIMessageChunk
         events, checkpoints = [], []
 
-        def stream(messages, **options):
+        async def stream(messages, **options):
             raw = schema_response(messages[0][1], json.loads(messages[1][1]))
             raw["unused"] = "PRIVATE_MARKER"
             for char in json.dumps(raw):
@@ -94,10 +94,16 @@ class LangGraphTests(unittest.TestCase):
             yield AIMessageChunk(content="", usage_metadata={
                 "input_tokens":12, "output_tokens":5, "total_tokens":17})
 
-        with patch("langchain_openai.ChatOpenAI") as model:
-            model.return_value.bind.return_value.stream.side_effect = stream
+        import httpx
+        with patch("langchain_openai.ChatOpenAI") as model, patch("httpx.AsyncClient.get") as ps:
+            model.return_value.astream.side_effect = stream
+            ps.return_value = httpx.Response(200, request=httpx.Request("GET","http://localhost"),
+                json={"models":[{"name":"local-test","context_length":4096}]})
             result = investigate_llm(self.schema_bundle(), "local-test", progress=events.append)
         self.assertEqual(checkpoints, ["proposals","reviews"])
+        schema = model.return_value.astream.call_args.kwargs["response_format"]["json_schema"]["schema"]
+        self.assertIn("reason", schema["properties"]["assessments"]["items"]["required"])
+        self.assertEqual(ps.await_count, 2)
         previews = [e["hypotheses"] for e in events if e["stage"]=="proposals"]
         self.assertEqual(list(map(len, previews)), [1,2])
         reviews = [e["hypotheses"] for e in events if e["stage"]=="reviews"]
@@ -270,20 +276,24 @@ class LangGraphTests(unittest.TestCase):
         bundle=self.schema_bundle()
         captured=[]
         def handler(request):
+            if request.url.path == "/api/ps":
+                return httpx.Response(200,json={"models":[{"name":"local-test","context_length":4096}]})
             self.assertEqual(str(request.url),"http://127.0.0.1:11434/v1/chat/completions")
             body=json.loads(request.content)
-            self.assertEqual(body["response_format"],{"type":"json_object"})
+            self.assertEqual(body["response_format"]["type"],"json_schema")
+            field = "hypotheses" if not captured else "assessments"
+            self.assertIn(field,body["response_format"]["json_schema"]["schema"]["required"])
             captured.append(body)
             result=schema_response(body["messages"][0]["content"],json.loads(body["messages"][1]["content"]))
             return httpx.Response(200,json={
                 "id":"chatcmpl-test","object":"chat.completion","created":1,"model":"local-test",
                 "choices":[{"index":0,"message":{"role":"assistant","content":json.dumps(result)},"finish_reason":"stop"}],
                 "usage":{"prompt_tokens":100,"completion_tokens":40,"total_tokens":140}})
-        class MockClient(httpx.Client):
+        class MockClient(httpx.AsyncClient):
             def __init__(self,*args,**kwargs):
                 kwargs["transport"]=httpx.MockTransport(handler)
                 super().__init__(*args,**kwargs)
-        with patch("httpx.Client",MockClient):
+        with patch("httpx.AsyncClient",MockClient):
             result=investigate_llm(bundle,"local-test")
         self.assertEqual(len(captured),2)
         self.assertEqual(result["usage"]["model_calls"],2)

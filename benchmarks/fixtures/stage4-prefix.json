@@ -1,0 +1,25 @@
+{
+  "initial": {
+    "hypotheses": [
+      {"id": "H1", "statement": "Network delay may have interrupted the export.", "evidence_ids": ["E-3"]},
+      {"id": "H2", "statement": "The writer may have been misconfigured.", "evidence_ids": []},
+      {"id": "H3", "statement": "Maintenance may have stopped the writer.", "evidence_ids": []}
+    ],
+    "requests": []
+  },
+  "revision": {
+    "assessments": [
+      {"id": "H1", "status": "weakened", "evidence_ids": ["E-4"]},
+      {"id": "H2", "status": "open", "evidence_ids": []},
+      {"id": "H3", "status": "open", "evidence_ids": []}
+    ],
+    "selected_hypothesis": null,
+    "root_cause": "",
+    "decision": "real_incident",
+    "failure_domain": "unknown",
+    "first_affected_component": "inventory_writer",
+    "causal_chain": [{"claim": "The writer stopped before publication.", "evidence_ids": ["E-2"]}],
+    "missing_evidence": [],
+    "requests": []
+  }
+}

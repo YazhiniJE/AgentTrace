@@ -1,0 +1,6 @@
+{
+  "R": [
+    [["alerts.json", "Scheduled catalog publication failed."], ["run.json", "catalog_publisher halted because its input file was missing at the scheduled pickup time."]],
+    [["audit.json", "The delivery service confirmed the required input file had not arrived by pickup time."], ["metrics.json", "The publisher could list the input directory and read other files normally."]]
+  ]
+}

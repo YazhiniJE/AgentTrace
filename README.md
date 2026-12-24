@@ -435,8 +435,22 @@ reliably to JSON requests. Do not choose a cloud-backed Ollama tag.
 python demo_level01.py --scenario schema --agent langgraph --provider local --model YOUR_INSTALLED_MODEL
 ```
 
-The local connection is fixed to loopback `127.0.0.1:11434/v1`, with proxies
-and redirects disabled. The automated tests use scripted responses and a local mock HTTP server.
+Local LangGraph inference uses loopback `127.0.0.1:11434` with proxies and
+redirects disabled. Ollama must support JSON Schema on `/v1/chat/completions`
+and report the loaded model's context length through `/api/ps`.
+
+Both CLIs accept `--request-timeout 180` per LangGraph call and `--seconds 600`
+for the whole graph (defaults shown, range 1 to 900 seconds each). Each request
+is limited to the remaining investigation time. The graph still allows at
+most four model calls. The baseline retains its 60-second default.
+
+Check `usage.inference` in `diagnosis.json` for per-call times, JSON validation,
+token usage and local context size. The graph rejects oversized evidence
+instead of skipping records. After local inference it rejects responses with
+missing context data or token usage reaching the active window. Increase
+Ollama's context for context errors. Increasing the timeout only helps slow
+requests. The offline tests simulate inference.
+The automated tests use scripted responses and a local mock HTTP server.
 A separate [local Qwen smoke test](docs/MEMBER_4.md) exercised real inference.
 
 To investigate an alert from the dashboard:
