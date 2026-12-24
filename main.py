@@ -11,6 +11,7 @@ from monitoring.signals import observe
 from pipelines.ingestion import ingest
 from pipelines.transformation import transform
 from pipelines.warehouse import load, read_report
+from simulator.incidents import DOMAINS, PROBES, simulate
 from simulator.scenarios import SCENARIOS, deliver
 
 ROOT = Path(__file__).resolve().parent
@@ -37,8 +38,10 @@ def start_session(runtime):
     return session
 
 
-def run_batch(session, number, scenario):
+def run_batch(session, number, scenario, domain=None):
     """Execute a real pipeline run; record observations, never a diagnosis."""
+    if domain or scenario in PROBES:
+        return simulate(session, number, domain or "ecommerce", scenario, write_json)
     batch_id = f"{session.name}-{number:04d}"
     run = session / batch_id
     run.mkdir()
@@ -124,6 +127,7 @@ def run_batch(session, number, scenario):
     report = read_report(db_path)
     alerts = observe(batch_id, report, manifest, previous, config["sla"])
     for alert in alerts:
+        alert["batch_id"] = batch_id
         alert["timestamp"] = now()
         log("sales_report", "WARNING", "alert_fired", alert_id=alert["alert_id"])
 
@@ -148,11 +152,21 @@ def run_batch(session, number, scenario):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("demo", "live"))
-    parser.add_argument("--scenario", choices=SCENARIOS, default="schema")
+    parser.add_argument("mode", choices=("demo", "live", "list-scenarios"))
+    parser.add_argument("--scenario", choices=(*SCENARIOS, *PROBES), default="schema")
     parser.add_argument("--interval", type=float, default=5)
     parser.add_argument("--cycles", type=int, default=6)
+    parser.add_argument("--domain", choices=DOMAINS)
     args = parser.parse_args()
+    if args.scenario in PROBES:
+        args.domain = args.domain or "ecommerce"
+    elif args.domain and args.scenario != "normal":
+        parser.error("Legacy CSV scenarios use the original pipeline. Omit --domain.")
+    if args.mode == "list-scenarios":
+        print("Original CSV:", *SCENARIOS)
+        print("Workloads:", *DOMAINS)
+        print("Probes:", *PROBES)
+        return
     if args.interval <= 0 or args.cycles < 2:
         parser.error("--interval must be positive and --cycles at least 2")
     session = start_session(ROOT / "runtime")
@@ -161,7 +175,7 @@ def main():
     for n in range(1, count + 1):
         # A healthy baseline, then one abnormal batch, then recovery in live mode.
         scenario = args.scenario if n % 3 == 2 else "normal"
-        result = run_batch(session, n, scenario)
+        result = run_batch(session, n, scenario, args.domain)
         print(f"Batch {n}: {result['status']} | alerts: {len(result['alerts'])}", flush=True)
         for alert in result["alerts"]:
             print(f"  {alert['metric']}: {alert['message']}", flush=True)

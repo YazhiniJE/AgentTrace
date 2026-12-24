@@ -40,6 +40,18 @@ def render(package):
     <p>{text(package["severity_justification"]["claim"])} · {links(package["severity_justification"]["evidence_ids"])}</p></section>
     <section><h2>What remains unknown</h2>{items(d["missing_evidence"],text)}</section>
     <p class="gate">Read-only investigation · no changes applied · remediation is outside Level 01.</p>"""
+    if package.get("conflicts"):
+        summary += "<section><h2>Evidence conflicts and competing causes</h2>" + items(
+            package["conflicts"], lambda c: text(c["claim"]) + " · " + links(c["evidence_ids"])
+            + "<br>" + text(c["verify"])) + "</section>"
+    if package.get("replay"):
+        replay = package["replay"]
+        summary += "<section><h2>Isolated counterfactual replay</h2>" + links(replay["evidence_ids"])
+        summary += items(replay["trials"], lambda t: text(", ".join(t["reset"]) or "Observed")
+                         + " → " + text(t["outcome"]) + " · " + text(t["rows"]) + " rows")
+        summary += "<b>Changes that restored output with no redundant resets</b>" + items(
+            replay["minimal_restoring_sets"], lambda group: text(" + ".join(group)))
+        summary += "<p>" + text(replay["limitation"]) + "</p></section>"
     sections=[
         section("Abnormal signals",items(incidents["signals"],lambda a:text(a.get("metric","unknown_signal")) + " · observed " + text(a.get("observed"))+" · expected "+text(a.get("expected")))+"<p>"+links(incidents["evidence_ids"])+"</p>"),
         section("Causal chain",items(d["causal_chain"],lambda c:text(c["claim"])+" — "+links(c["evidence_ids"]))),

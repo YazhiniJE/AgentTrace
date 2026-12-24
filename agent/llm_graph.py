@@ -25,7 +25,10 @@ A hypothesis is provisional, not a fact. Each evidence reference must exactly
 match a visible evidence ID. Never invent log lines, Git commits, timestamps,
 credentials, or unsupported causes. If additional evidence would help, request
 one of these read-only tools: query_logs(service='*', time_range='batch'),
-get_recent_changes(), get_metrics(service='*'). No other tool or action exists.
+get_recent_changes(), get_metrics(service='*'), get_dependencies, get_config,
+get_deployments, get_schema, get_data_quality, get_api_history, get_service_health,
+get_execution_history, get_diagnostics. Optional service and ISO start/end filters
+apply within this incident. No other tool or action exists.
 Return ONLY JSON with this schema:
 {"hypotheses":[{"id":"H1","statement":"possible explanation","evidence_ids":["E-..."]}],
  "requests":[{"tool":"get_recent_changes"}]}
@@ -193,10 +196,10 @@ def refs(record, visible):
     return list(dict.fromkeys(supplied)), True
 
 
-def context(store, selected, candidates=None, prior=None):
+def context(store, selected, candidates=None, prior=None, *, visible_rows=None):
     # Only retrieved, sanitized records. Bound model context size and track exactly
     # which evidence IDs were exposed. Prioritize non-log sources ahead of large logs.
-    records=sorted(store.all(),key=lambda r:(r["source"]=="logs.jsonl",r["source"],r["record"]))
+    records=sorted(store.all() if visible_rows is None else visible_rows,key=lambda r:(r["source"]=="logs.jsonl",r["source"],r["record"]))
     shown, size=[],0
     for r in records:
         item={k:r[k] for k in ("id","source","record","data")}
@@ -324,6 +327,7 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
     try:
         store.read("alerts")
         store.read("config")
+        store.read("run")
         selected=select_alerts(store,alert_id)
         tools=InvestigationTools(store,selected)
         if not selected:
@@ -348,7 +352,7 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
 
         def diagnostician(state):
             store.trace.append({"event":"graph_node","node":"Diagnostician","round":state["round"]})
-            payload,visible=context(store,selected,state.get("hypotheses"),state.get("assessments"))
+            payload,visible=context(store,selected,state.get("hypotheses"),state.get("assessments"),visible_rows=tools.visible.values())
             raw=client.call(DIAGNOSIS_PROMPT,payload)
             candidates=validate_candidates(raw,visible,store)
             store.trace.append({"event":"hypothesis_generated","round":state["round"],"hypotheses":candidates})
@@ -359,10 +363,14 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
             for request in state.get("requests",[]):
                 if client.remaining()>0:
                     tools.dispatch(request)
-            payload,visible=context(store,selected,state["hypotheses"])
+            payload,visible=context(store,selected,state["hypotheses"],visible_rows=tools.visible.values())
             raw=client.call(VERIFIER_PROMPT,payload)
             result=assess(raw,state["hypotheses"],visible,store,tools)
-            detector=report_for(store,selected,structural_hypotheses(store,selected),client,store.trace,time.monotonic()-started)["decision"]
+            assessment=report_for(store,selected,structural_hypotheses(store,selected),client,store.trace,time.monotonic()-started)
+            detector = assessment["decision"]
+            if assessment["conflicts"]:
+                result["score"] = min(result["score"], 60)
+                result["missing_evidence"].extend(c["verify"] for c in assessment["conflicts"])
             if detector=="insufficient_evidence" or result["model_decision"]!=detector:
                 result["score"]=min(result["score"],60)
                 result["missing_evidence"].append("Reconcile model classification with independent incident validation")
@@ -402,7 +410,11 @@ def investigate_llm(bundle, model_name, provider="local", allow_external=False, 
                    "evidence_ids":chosen["evidence_ids"] if chosen else [],
                    "causal_chain":result["causal_chain"] if grounded else [],
                    "missing_evidence":result["missing_evidence"] or ([] if grounded else ["Further corroboration required"])}
-        baseline["diagnosis"]=diagnosis
+        if not baseline["conflicts"]:
+            baseline["diagnosis"]=diagnosis
+        else:
+            grounded = False
+            baseline["diagnosis"]["confidence_score"] = min(score, 60)
         baseline["model_classification"]=result["model_decision"]
         baseline["dependencies"]["potential_downstream_of_first_component"]=reachable(
             store.first("config").get("dependencies",[]),diagnosis["first_affected_component"],"downstream") if grounded else []
