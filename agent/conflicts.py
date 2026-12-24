@@ -11,6 +11,14 @@ def check(store, supported):
     steps = {s["component"]: s["status"] for s in run.get("steps", [])}
     if run.get("status") == "SUCCESS" and "FAILED" in steps.values():
         flag("status", "Run succeeded despite a failed step", "Check scheduler retries", store.refs("run"))
+    source = store.first("source")
+    if ("columns" in source and "actual_columns" in metrics
+            and set(source["columns"]) != set(metrics["actual_columns"])):
+        flag("schema", "Input columns disagree with the measured schema",
+             "Verify file identity and schema collection time", store.refs("source", "metrics"))
+    if ("rows" in source and "input_rows" in metrics and source["rows"] != metrics["input_rows"]):
+        flag("input_count", "Input count disagrees with the delivered file",
+             "Verify file identity and row counting", store.refs("source", "metrics"))
     deliveries = {}
     for row in store.retrieved.get("logs", []):
         data = row["data"]
