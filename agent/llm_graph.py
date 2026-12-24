@@ -297,6 +297,22 @@ def assess(raw,candidates,visible,store,tools):
             score=min(score,80)
     if not chosen or not cause:
         missing.append("No uniquely supported, evidence-cited root cause")
+         # SEMANTIC GROUNDING CHECK: Verify claims align with actual evidence content
+    record_map = {r["id"]: r for r in store.all()}
+    for step in chain:
+        cited_records = [record_map[eid] for eid in step["evidence_ids"] if eid in record_map]
+        claim_words = set(step["claim"].lower().split())
+        evidence_text = " ".join(json.dumps(r["data"]) for r in cited_records).lower()
+        evidence_words = set(evidence_text.split())
+        
+        overlap = len(claim_words & evidence_words) / max(len(claim_words), 1)
+        if overlap < 0.3:  # Less than 30% word overlap = potential hallucination
+            store.flags.append({
+                "kind": "weak_semantic_grounding", 
+                "claim": step["claim"],
+                "overlap_score": round(overlap, 2)
+            })
+            step["grounding_score"] = overlap
     # Citation validity is necessary but not a proof of semantic entailment.
     return {"hypotheses":assessed,"selected":chosen,"root_cause":cause,
             "component":comp,"domain":domain if isinstance(domain,str) and domain in PLAYBOOKS else "unknown",
