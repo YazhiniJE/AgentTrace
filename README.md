@@ -6,22 +6,8 @@
 
 AgentTrace investigates abnormal signals from data platforms. It follows dependencies, compares operational records, tests competing explanations and produces a diagnosis with citations for an engineer to review. The investigator has read-only access to the evidence. It never applies a repair.
 
-[Submission materials](#submission-materials) · [Run a demo](#run-a-demo) · [Dashboard](#dashboard) · [Model setup](#model-setup) · [Inputs](#inputs) · [Outputs](#outputs) · [Tests](#tests) · [Limitations](#limitations)
 
-## Submission materials
 
-| Required deliverable | Location / reproduction |
-|---|---|
-| 1. Presentation (PPT or PDF) | Submit the final presentation with the competition entry. |
-| 2. Source code | This repository: [AgentTrace](https://github.com/YazhiniJE/AgentTrace). |
-| 3. README | This page contains installation, execution, input, output and testing instructions. |
-| 4. Demonstration video | Submit the team's recorded dashboard walkthrough with the competition entry. |
-| 5. Sample incident inputs and supporting datasets | [Synthetic orders](data/orders.csv), [telemetry examples](examples/), [benchmark cases](benchmarks/cases.json), and the generated 14-case practice suite. |
-| 6. Diagnosis reports, evidence and investigation traces | Generate `practice.zip` with `python showcase.py`; use the dashboard for a real local-model run and download its diagnosis, trace and usage files. |
-| 7. Technical design document (maximum four pages) | [Technical Design Document (DOCX)](docs/Technical%20Design%20Document.docx); [engineering design reference](DESIGN.md). Confirm the page count in the final submission format. |
-| 8. AI usage declaration | [Usage and reproduction guide](docs/MEMBER_4.md#usage-declaration), [model evaluation and handoff](MEMBER3_HANDOFF.md), and the per-run `usage.json` exports. Attach final measurements from the submission run. |
-
-The presentation and demo recording are separate submission artifacts; they are not included in this repository. All scenario data is synthetic. Level 1 stops at diagnosis and engineer review; no automatic remediation is executed.
 
 ## Run a demo
 
