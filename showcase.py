@@ -78,7 +78,10 @@ def make_case(path, case):
                             observations=readings, logs=logs))
         data["metrics"] = dict(batch_id=batch, fresh=case == "quiet", expected_rows=48,
                                report_rows=48 if case == "quiet" else 0)
-    data["report"] = dict(row_count=data["metrics"]["report_rows"])
+    data["report"] = dict(batch_id=batch, row_count=data["metrics"]["report_rows"])
+    if case == "demand":
+        data["config"]["data_contract"] = {"aggregation": "sum_amount"}
+        data["report"]["revenue"] = 75
     for kind, value in data.items():
         target = path / FILES[kind]
         if kind == "logs":

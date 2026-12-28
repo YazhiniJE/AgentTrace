@@ -13,6 +13,7 @@ import math
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from .publication import source_total
 from .telemetry import normalize
 
 FILES = {
@@ -97,7 +98,7 @@ def csv_summary(raw, config):
                 count += 1
         if count:
             violations.append({"field":field, "constraint":"field_contract", "count":count})
-    return {"columns": columns, "rows": len(rows), "contract_violations":violations,
+    return {"computed_revenue": source_total(columns, rows, contract), "columns": columns, "rows": len(rows), "contract_violations":violations,
             "constraints_evaluated": bool(contract)}
 
 
@@ -205,6 +206,8 @@ def project(kind, record):
             if type(v) is not bool:
                 raise ValueError("Expected boolean")
         elif key in NUMBERS:
+            if key in {"rows", "row_count", "expected_rows", "input_rows", "report_rows"} and (type(v) is not int or v < 0):
+                raise ValueError("Invalid record count")
             if type(v) not in (float, int) or not math.isfinite(v):
                 raise ValueError("Expected number")
         elif key in ("observed", "expected", "schema_version", "previous_version", "current_version"):
@@ -334,7 +337,9 @@ class EvidenceStore:
                     if self.scope and not self.scope(kind, data):
                         continue
                     eid = f"E-{kind}-{i:03d}"
-                    if contains_injection(record):
+                    if kind == "run" and record.get("unsupported_observation") is True:
+                        self.flags.append({"kind":"unsupported_observation", "evidence_id":eid})
+                    if contains_injection(record) or (kind == "run" and record.get("suspicious_input") is True):
                         self.flags.append({"kind":"possible_prompt_injection",
                                            "evidence_id":eid})
                     result.append({"id":eid, "source":FILES[kind],

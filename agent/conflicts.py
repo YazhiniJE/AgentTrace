@@ -1,6 +1,9 @@
 """Cross-check only records already scoped to the selected incident."""
 
 
+from .publication import publication_issue
+
+
 def check(store, supported):
     issues = []
 
@@ -19,6 +22,16 @@ def check(store, supported):
     if ("rows" in source and "input_rows" in metrics and source["rows"] != metrics["input_rows"]):
         flag("input_count", "Input count disagrees with the delivered file",
              "Verify file identity and row counting", store.refs("source", "metrics"))
+    for event in store.trace:
+        if event.get("event") == "tool_call" and event.get("status") in {"truncated", "oversized", "unreadable", "blocked"}:
+            flag("incomplete", f"{event['tool']} returned incomplete evidence",
+                 "Obtain a complete, bounded incident export", event.get("evidence_ids", []))
+    alerts = store.data("alerts")
+    if metrics.get("fresh") and alerts and all(a.get("metric") == "revenue_drop" for a in alerts):
+        issue = publication_issue(store)
+        if issue:
+            flag("publication", issue, "Verify source and output from the same batch",
+                 store.refs("source", "report", "metrics", "manifest", "run"))
     deliveries = {}
     for row in store.retrieved.get("logs", []):
         data = row["data"]
