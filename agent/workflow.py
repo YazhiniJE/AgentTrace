@@ -12,6 +12,7 @@ from pathlib import Path
 from .evidence import EvidenceStore, FILES, instant
 from .measurements import supported_measurements
 from .conflicts import check
+from .publication import publication_issue
 from .planner import LocalPlanner
 
 PLAYBOOK_PATH = Path(__file__).with_name("playbooks.json")
@@ -77,7 +78,8 @@ def select_alerts(store, requested):
     steps = run.get("steps", [])
     local = [step for step in steps if step["component"] in related]
     # Unlabelled batch aggregates belong only to a demonstrably related execution.
-    batch = bool(local and matches(run) and len(local) == len(steps)
+    identified = any(anchor.get(k) and anchor[k] == run.get(k) for k in keys)
+    batch = bool(local and matches(run) and (len(local) == len(steps) or identified)
                  and run.get("component", component) in related)
     # An ambiguous second execution must not borrow unlabelled batch facts.
     for other in alerts:
@@ -88,6 +90,10 @@ def select_alerts(store, requested):
             if not (data.get("timestamp") and run.get("ended_at") and
                     abs((instant(data["timestamp"]) - instant(run["ended_at"])).total_seconds()) > 900):
                 batch = False
+    if batch and len(local) != len(steps):
+        run["steps"] = local
+        # A mixed run cannot establish unlabelled aggregate facts.
+        store.excluded.update(("source", "manifest", "metrics", "report"))
     nodes = [c for c in config.get("components", []) if c.get("id") in related]
     edges = [e for e in graph if e.get("upstream") in related and e.get("downstream") in related]
     if config:
@@ -235,7 +241,7 @@ def hypotheses(store, selected):
         add("count","quality","Source delivery count differs from producer manifest",missing=["Source count and independent manifest"])
 
     revenue_alert = selected and all(a["data"].get("metric") == "revenue_drop" for a in selected)
-    if (revenue_alert and steps and all(s.get("status") == "SUCCESS" for s in steps)
+    if (revenue_alert and not publication_issue(store) and steps and all(s.get("status") == "SUCCESS" for s in steps)
             and not violations and not mismatch and run.get("status")=="SUCCESS" and metrics.get("fresh") is True
             and isinstance(intended,int) and intended == reported == count
             and isinstance(manifest.get("source_revenue"),(float,int))
@@ -243,7 +249,7 @@ def hypotheses(store, selected):
             and isinstance(metrics.get("previous_revenue"),(float,int))
             and manifest["source_revenue"] < metrics["previous_revenue"]):
         add("demand","quality","Revenue decline reflects source activity, not a platform fault","supported",
-            refs("alerts","source","manifest","metrics","run"),
+            refs("alerts","source","manifest","metrics","run","report"),
             "Fresh report matches the source manifest and delivered count; lower source revenue explains the signal",
             affected,[],3)
     else:
@@ -285,7 +291,7 @@ def hypotheses(store, selected):
                     and o["source_kind"] != d["source_kind"]
                     and isinstance(o.get("timestamp"),str) and isinstance(d.get("timestamp"),str)
                     and d.get("batch_id") == o.get("batch_id")
-                    and instant(d["timestamp"]) <= instant(o["timestamp"])):
+                    and 0 <= (instant(o["timestamp"]) - instant(d["timestamp"])).total_seconds() <= 900):
                     signature = (playbook, comp, comparison["attribute"], comparison["expected"], comparison["actual"])
                     if signature not in seen:
                         seen.add(signature)
@@ -350,11 +356,12 @@ def report_for(store, selected, hypotheses_, planner, loop_trace, elapsed):
     conflicts = check(store, supported) if selected else []
     best = supported[0] if len(supported) == 1 and not conflicts else None
     demand = best and best["id"]=="demand"
+    relations = relationships(store, supported, conflicts)
     if not selected:
         decision = "no_signal"
     elif demand:
         decision = "technical_false_alarm"
-    elif best or any(c["kind"] in ("count", "freshness") for c in conflicts) or (run.get("status")=="FAILED" and metrics.get("fresh") is False) or (
+    elif best or len(relations["independent_faults"]) >= 2 or any(c["kind"] in ("count", "freshness") for c in conflicts) or (run.get("status")=="FAILED" and metrics.get("fresh") is False) or (
         metrics.get("fresh") is True and isinstance(metrics.get("report_rows"),int)
         and isinstance(store.first("manifest").get("expected_rows"),int)
         and metrics["report_rows"] != store.first("manifest")["expected_rows"]):
@@ -400,6 +407,8 @@ def report_for(store, selected, hypotheses_, planner, loop_trace, elapsed):
     confidence = "high" if best and best["strength"]==3 else "medium" if best and best["strength"]==2 else "low"
     missing = [] if best and confidence=="high" else list(best["missing_evidence"] if best else ["Discriminating evidence for a single root cause"])
     missing.extend(c["verify"] for c in conflicts)
+    if any(f["kind"] == "unsupported_observation" for f in store.flags):
+        missing.append("An unsupported measurement was quarantined. Supply a typed observation adapter.")
     if len(supported) > 1:
         missing.append("Separate concurrent or competing explanations before naming a primary cause")
     for kind, items in store.retrieved.items():
@@ -422,7 +431,7 @@ def report_for(store, selected, hypotheses_, planner, loop_trace, elapsed):
         "severity_justification":{"claim":severity_reason,"evidence_ids":ref("config","run","metrics","manifest")},
         "incident":{"affected_component":affected,"signals":[a["data"] for a in selected],
                     "evidence_ids":refs_alert},
-        "diagnosis":{**relationships(store, supported, conflicts),
+        "diagnosis":{**relations,
                      "primary_root_cause":best["cause"] if best and confidence != "low" else None,
                      "unresolved_hypotheses":[h["hypothesis"] for h in hypotheses_ if h["status"] == "open"],
                      "domain":PLAYBOOKS[best["domain"]]["domain"] if best else "Unclassified",
@@ -470,7 +479,22 @@ def investigate(bundle, alert_id=None, model=None, max_calls=16, seconds=60):
         if time.monotonic()-started>=seconds or store.calls>=max_calls:
             loops.append({"event":"stop","reason":"budget_reached"}); break
         # Candidate tools derive from the open or supported hypotheses.
-        prioritized=[]
+        prioritized = []
+        if any(a["data"].get("metric") == "revenue_drop" for a in selected):
+            prioritized.extend(("source", "report"))
+        failed_nodes = {step["component"] for step in store.first("run").get("steps", [])
+                        if step.get("status") == "FAILED"}
+        corroborated = False
+        if failed_nodes:
+            prioritized.append("logs")
+            # Follow failed steps with corroborating measurements. If the log
+            # cannot confirm a failure, look for prior changes and run history.
+            corroborated = any(log.get("event") == "failed" and log.get("component") in failed_nodes
+                               for log in store.data("logs"))
+            if corroborated:
+                prioritized.extend(("observations", "source"))
+            elif "logs" in store.retrieved:
+                prioritized.extend(("changes", "history"))
         candidates=sorted(h,key=lambda x: (x["status"]!="supported", -x["strength"]))
         for candidate in candidates:
             if candidate["status"]!="weakened":
@@ -481,7 +505,12 @@ def investigate(bundle, alert_id=None, model=None, max_calls=16, seconds=60):
         if not options:
             loops.append({"event":"stop","reason":"available_evidence_exhausted"}); break
         tool, method=planner.choose(options,h,seconds-(time.monotonic()-started))
-        loops.append({"event":"plan","loop":cycle,"tool":tool,"planner":method})
+        plan = {"event":"plan","loop":cycle,"tool":tool,"planner":method}
+        if tool == "report":
+            plan["reason"] = "Compare the published artifact with independent source totals"
+        elif tool == "observations" and failed_nodes and corroborated:
+            plan["reason"] = "Compare recorded failures with measured deviations"
+        loops.append(plan)
         store.read(tool)
         h=hypotheses(store,selected)
     # Chronology of tool calls and decisions is maintained via a shared trace below.

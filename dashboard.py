@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from agent.evidence import EvidenceStore, latest_bundle
 from agent.monitor import lookup
+from agent.publication import publication_issue
 from agent.plain import facts as evidence_facts
 from showcase import CASES
 from agent.report import render as review
@@ -46,6 +47,10 @@ def read_batch(bundle):
     if not {"batch_id", "ended_at"} <= data["run"].keys() or not {
             "fresh", "report_rows", "expected_rows"} <= data["metrics"].keys():
         raise ValueError("Incomplete dashboard evidence")
+    if data["metrics"]["fresh"]:
+        for kind in ("config", "source", "manifest"):
+            store.read(kind)
+        data["publication_issue"] = publication_issue(store)
     data["alerts"] = store.data("alerts")
     batch = data["run"]["batch_id"]
     if any(row.get("batch_id", batch) != batch for row in [data["metrics"], *data["alerts"]]):
@@ -136,6 +141,9 @@ def summary(data):
     signals = (package and package["incident"]["signals"]) or data["alerts"]
     signal = signals[0] if signals else {}
     target = signal.get("component", "report").replace("_", " ")
+    if data.get("publication_issue") and (not signals or decision == "technical_false_alarm"):
+        return ("waiting", "Verification required", "Output could not be verified",
+                data["publication_issue"], "Check the source and published batch before clearing this update.")
     if decision == "technical_false_alarm":
         return ("good", "False alarm", "The sales report is correct",
                 "Sales fell, and the figures match the original records.", "No technical action is needed.")

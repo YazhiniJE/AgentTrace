@@ -13,7 +13,14 @@ ROOT=Path(__file__).resolve().parent
 def poll(args, seen, failures):
     root = directory(args.runtime)
     for run in sorted(root.glob("*/*")):
-        if not run.is_dir() or run in seen:
+        if not run.is_dir():
+            continue
+        try:
+            stamp = (run / "alerts.json").lstat()
+        except OSError:
+            continue
+        version = (run, stamp.st_mtime_ns, stamp.st_size, stamp.st_ino)
+        if version in seen:
             continue
         try:
             store = EvidenceStore(run)
@@ -27,7 +34,7 @@ def poll(args, seen, failures):
             if attempt < 3:
                 continue
             print("Retry limit reached. Inspect input and replay with --bundle.", flush=True)
-        seen.add(run)
+        seen.add(version)
         failures.pop(run, None)
 
 

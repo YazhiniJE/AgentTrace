@@ -884,7 +884,7 @@ the missing records. Never invent facts. Return JSON only."""
             result=assess(raw,state["hypotheses"],visible,store,tools)
             assessment=report_for(store,selected,structural_hypotheses(store,selected),client,store.trace,time.monotonic()-started)
             detector = assessment["decision"]
-            if detector=="insufficient_evidence" or result["model_decision"]!=detector:
+            if assessment["conflicts"] or detector=="insufficient_evidence" or result["model_decision"]!=detector:
                 result["score"]=min(result["score"],60)
                 if result["model_decision"] != detector:
                     result["missing_evidence"].append("Reconcile model classification with independent incident validation")
@@ -945,7 +945,7 @@ the missing records. Never invent facts. Return JSON only."""
                    "evidence_ids":chosen["evidence_ids"] if grounded else [],
                    "causal_chain":result["causal_chain"] if grounded else [],
                    "missing_evidence":result["missing_evidence"] or ([] if grounded else ["Further corroboration required"])}
-        if baseline["conflicts"]:
+        if baseline["conflicts"] or any(f["kind"] == "unsupported_observation" for f in store.flags):
             diagnosis["missing_evidence"] = list(dict.fromkeys(
                 baseline["diagnosis"]["missing_evidence"] + diagnosis["missing_evidence"]))
         baseline["diagnosis"].update(diagnosis)

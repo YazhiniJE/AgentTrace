@@ -223,6 +223,14 @@ class LangGraphTests(unittest.TestCase):
         self.assertEqual(result["severity"],"none")
         self.assertGreaterEqual(result["diagnosis"]["confidence_score"],70)
 
+        # The same model response must lose its authority if publication changed.
+        output = bundle / "report.json"
+        output.write_text(json.dumps(dict(json.loads(output.read_text()), revenue=0, row_count=0)))
+        contradicted = investigate_llm(bundle,"local-test",llm=ScriptedModel(responder))
+        self.assertEqual(contradicted["decision"], "insufficient_evidence")
+        self.assertIsNone(contradicted["diagnosis"]["primary_root_cause"])
+        self.assertLess(contradicted["diagnosis"]["confidence_score"], 70)
+
     def test_invalid_citations_retries_then_abstains(self):
         bundle=self.schema_bundle()
         def dishonest(prompt,payload):

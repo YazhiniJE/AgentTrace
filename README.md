@@ -146,11 +146,19 @@ Use one directory per execution. Only `alerts.json` is required. Missing evidenc
 | `observations.json`, `changes.json` | Typed comparisons and timestamped changes |
 | `code_snapshot.json`, `past_incidents.json` | Sanitized code metadata and prior execution records |
 
-Use technical IDs, matching execution keys and ISO timestamps. Naive times assume UTC. The first alert anchors a 15-minute correlation window unless selected explicitly. Identical alerts collapse. Conflicting copies of an ID invalidate the input. Use regular, unlinked files up to 1,000,000 bytes and at most 250 alerts. After three failed watcher attempts, correct the input and replay it with `--bundle`.
+Use technical IDs, matching execution keys and ISO timestamps. Naive times assume UTC. The first alert anchors a 15-minute correlation window unless selected explicitly. Identical alerts collapse. Conflicting copies of an ID invalidate the input. Use regular, unlinked files up to 1,000,000 bytes and at most 250 alerts. Publish `alerts.json` last by atomic replacement. The watcher waits for it and retries a failed version three times. Replace the alert file after correcting the bundle or replay it with `--bundle`.
+
+### Verifying the published result
+
+A revenue-drop alert can be cleared only when the published batch, delivered CSV, manifest and metrics reconcile. The reader independently totals completed orders using whole-unit prices. For a whole-unit ledger with an `amount` column, set `data_contract.aggregation` to `sum_amount` in `platform.json`. Other aggregation rules require an adapter. Missing or contradictory proof leaves the alert unresolved. A truncated evidence read also prevents high confidence.
+
+For a reproducible check, run `python -m unittest discover -s tests -p test_audit_regressions.py`. The tests use temporary synthetic batches and include empty reports, unrelated steps, two independent failures and a late alert.
 
 ### Shared telemetry stream
 
 Each JSON line describes one monitoring window with `batch_id`, `timestamp`, component `steps` and a numeric `signal`. Rules are `max`, `min` or `equals`. Include actual evidence from the same window. Use the [stream contract](docs/STREAM.md) to map other platforms without registering an industry. A new measurement may require updates to [normalization](agent/telemetry.py), [comparisons](agent/measurements.py) and [playbooks](agent/playbooks.json). Keep ground truth separate and test unseen names, healthy inputs and conflicting records.
+
+Use acyclic step dependencies and nonnegative integer record counts. Supply optional `criticality` on a step for impact assessment. The stream skips duplicate snapshots within the last 1,024 processed alerts in the current process. Updated evidence creates a new snapshot. Unknown paired sensor readings are omitted with an `unsupported_observation` flag. Invalid identities and future timestamps still reject the snapshot.
 
 ### Representative failures
 

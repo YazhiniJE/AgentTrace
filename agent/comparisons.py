@@ -245,6 +245,10 @@ def contract_ballot(raw, inputs):
     if status == "SUCCESS":
         rows = inputs.get("rows", {})
         values = inputs.get("values", {})
+        if (inputs["execution"]["fresh"] and rows
+                and all(type(rows.get(k)) is int for k in ("expected", "delivered", "published"))
+                and not rows["expected"] == rows["delivered"] == rows["published"]):
+            return dict(raw, platform_state="technical_failure")
         if not (inputs["execution"]["fresh"] and rows and rows["expected"] == rows["delivered"] == rows["published"]
                 and values and values["published"] == values["source"]):
             return None

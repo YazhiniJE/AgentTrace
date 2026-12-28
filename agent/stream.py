@@ -1,12 +1,16 @@
 """Read bounded execution snapshots from any telemetry exporter."""
+import hashlib
 import json
+from collections import OrderedDict
+from graphlib import TopologicalSorter
 import math
 import operator
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .evidence import FILES, MAX_BYTES, MAX_RECORDS, identifier, instant, invalid_constant, project
+from .telemetry import SIGNALS
+from .evidence import contains_injection, FILES, MAX_BYTES, MAX_RECORDS, identifier, instant, invalid_constant, project
 
 BREACH = {"max": operator.gt, "min": operator.lt, "equals": operator.ne}
 
@@ -32,6 +36,7 @@ def convert(snapshot):
             if parent not in nodes or parent == step["component"]:
                 raise ValueError("Invalid dependency")
             edges.append({"upstream": parent, "downstream": step["component"]})
+    TopologicalSorter({step["component"]: step.get("upstream", []) for step in steps}).prepare()
     statuses = {s["status"] for s in steps}
     status = "FAILED" if "FAILED" in statuses else "SUCCESS" if statuses == {"SUCCESS"} else "UNKNOWN"
     signal = snapshot["signal"]
@@ -46,7 +51,8 @@ def convert(snapshot):
     alert = dict(alert_id="signal", batch_id=batch, timestamp=end.isoformat(),
                  component=component, metric=metric, observed=actual, expected=limit)
     data = {
-        "config": project("config", {"components": [{"id": n} for n in sorted(nodes)],
+        "config": project("config", {"components": [
+            {"id": step["component"], "criticality": step.get("criticality")} for step in steps],
                                      "dependencies": edges}),
         "run": project("run", dict(batch_id=batch, ended_at=end.isoformat(), status=status, steps=steps)),
         "alerts": [project("alerts", alert)] if breached else [],
@@ -68,6 +74,14 @@ def convert(snapshot):
                 raise ValueError("Unrelated record")
             if instant(record["timestamp"]) > end:
                 raise ValueError("Future record")
+            if contains_injection(record):
+                data["run"]["suspicious_input"] = True
+            if kind == "observations" and "reading" in record and record.get("source_kind") not in SIGNALS:
+                identifier(record["source_kind"])
+                if not all(isinstance(record.get(k), dict) for k in ("reading", "baseline")):
+                    raise ValueError("Malformed optional measurement")
+                data["run"]["unsupported_observation"] = True
+                continue
             row = project(kind, dict(record, batch_id=batch))
             if kind == "observations":
                 row.pop("domain", None)
@@ -76,6 +90,7 @@ def convert(snapshot):
 
 
 def consume(stream, process):
+    seen = OrderedDict()
     rejected = 0
     while raw := stream.readline(MAX_BYTES + 1):
         try:
@@ -83,7 +98,9 @@ def consume(stream, process):
                 while raw and not raw.endswith(b"\n"):
                     raw = stream.readline(MAX_BYTES + 1)
                 raise ValueError("Oversized snapshot")
-            data = convert(json.loads(raw, parse_constant=invalid_constant))
+            snapshot = json.loads(raw, parse_constant=invalid_constant)
+            data = convert(snapshot)
+            fingerprint = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).digest()
             payload = {FILES[k]: ("".join(json.dumps(r)+"\n" for r in v)
                                   if k == "logs" else json.dumps(v)).encode() for k,v in data.items()}
             if any(len(v) > MAX_BYTES for v in payload.values()):
@@ -96,8 +113,14 @@ def consume(stream, process):
         if not data["alerts"]:
             print("Signal within limit", flush=True)
             continue
+        if fingerprint in seen:
+            print("Duplicate snapshot skipped", flush=True)
+            continue
         with TemporaryDirectory() as tmp:
             for name, content in payload.items():
                 (Path(tmp)/name).write_bytes(content)
             process(Path(tmp).resolve())
+            seen[fingerprint] = None
+            if len(seen) > 1024:
+                seen.popitem(last=False)
     return rejected
