@@ -128,7 +128,9 @@ def generate_cases(root, seed):
         # use the count of detected incorrect values recorded by the profiler.
         name,language,current,spec,cases,observed,expected,mismatch=task
         if language=='sql' and observed!=expected:
-            domain=('query_engine','joined_rows',expected,observed,'JOIN_CARDINALITY_REJECTED')
+            # These are single-table queries. The measured count is the final
+            # result, which can include filtering, pagination or duplicates.
+            domain=('query_engine','query_rows',expected,observed,'QUERY_CARDINALITY_REJECTED')
         else:
             domain=('profiler','out_of_range_count',0,mismatch,'RANGE_CHECK_REJECTED')
             if mismatch<=0: raise ValueError('Fixture must reproduce an abnormal output')
