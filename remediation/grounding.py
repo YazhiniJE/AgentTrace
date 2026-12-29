@@ -105,3 +105,4 @@ def schema_advice(report, options):
     recovery["validation_steps"] = [f"Verify {source['rows']} rows and a completed-order total of {summary['computed_revenue']} "
                                    f"{platform['currency']} for this batch. Check the next publication against its own manifest."]
     recovery["rollback_plan"] = "Restore the previous mapping if the type, row count or revenue check fails. Hold publication until the source contract is reconciled."
+    return recovery

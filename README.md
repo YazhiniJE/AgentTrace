@@ -18,11 +18,11 @@ AgentTrace turns a data-platform alert into an evidence-backed diagnosis, a reme
 
 ## How Level 2 evaluates fixes
 
-**Remediation ranking.** This submission uses evidence gates, playbook options, Ollama, and bounded structural search. The verifier independently checks the evidence, target and candidate before a recommendation reaches approval.
+**Remediation ranking.** AgentTrace uses evidence gates, playbook options, Ollama, bounded structural search and FixRank to rank supported options. The verifier independently checks the evidence, target and candidate before a recommendation reaches approval.
 
 **Counterfactual Remediation Twin (CRT).** The isolated validator runs the captured original and proposed replacement against the supplied acceptance examples. It supports read-only SQL on synthetic in-memory tables, a restricted Python expression evaluator, and bounded JSON configuration operations. It records pass or fail, compares results with the original behavior, and checks that previously passing examples remain passing. Schema recovery advice separately checks the available producer contract, field meaning, units and totals. The dashboard exposes validation results, risk, and rollback for engineer review. Production effectiveness remains unverified.
 
-The separate [FixRank and CSV CRT prototype](https://github.com/YazhiniJE/AgentTrace/tree/4eab62254d07107b5168293464aff260189807cb/fixrank) trains a Random Forest on 18 illustrative incidents. It gates on evidence completeness and ranks known fixes using failure category, candidate type, and labeled outcomes. Its CSV validator tests field rename, empty-field insertion, and the original structure in a temporary copy, then checks field presence, values, and row preservation. The prototype scores are advisory. The submitted dashboard and the exports below use the Ollama and bounded-search workflow described above.
+The integrated [FixRank and CSV CRT modules](fixrank/) build on the [original prototype](https://github.com/YazhiniJE/AgentTrace/tree/4eab62254d07107b5168293464aff260189807cb/fixrank). FixRank trains a random forest on 18 illustrative incidents and scores eligible candidates using failure category, candidate type, and evidence completeness. Its scores are advisory. The CSV validator compares field rename, empty-field insertion, and the original structure in memory, checking field constraints, row preservation, and source totals. Case 02 demonstrates the schema repair comparison, and Case 16 shows isolated SQL candidate test results. The submission sample exports document the earlier revision identified in their accompanying README.
 
 ## Level 2 quick start
 
@@ -41,15 +41,15 @@ Open the [local dashboard](http://127.0.0.1:8088/).
 
 1. Select Case 16 and click Run. Check the filter row count in Causes and the proposed SQL change in Remediation. Expand Compare test outputs to inspect the isolated checks.
 2. Open Approval. Review the risk and rollback plan, then record a decision. Approval records the review only. Request investigation to create a new revision.
-3. For a live alert, create the `runtime` directory and start `python investigate.py --watch --agent langgraph --model qwen2.5:7b` with the virtual environment active. In another terminal run `python main.py demo --scenario schema`. Select **Live monitor**, wait for the diagnosis, then click **Prepare approval**.
-4. Generate all 16 practice packages with `python level2.py --all --model qwen2.5:7b --output reports/submission` in the virtual environment. Each contains JSON, HTML, trace, and usage files. The evaluation page shows local runs. See the [historical 42-case evaluation](docs/LEVEL_2_EVALUATION.md) for original results across development builds.
+3. Select Case 02 and click Run to investigate the commerce schema mismatch and compare the FixRank and CRT results in Remediation.
+4. Generate all 16 practice packages with `python level2.py --all --model qwen2.5:7b --output reports/submission` in the virtual environment. Each contains JSON, HTML, trace, and usage files. The [evaluation endpoint](http://127.0.0.1:8088/evaluation) shows local runs. See the [historical 42-case evaluation](docs/LEVEL_2_EVALUATION.md) for original results across development builds.
 
 ## Run a demo
 
 Use **Python 3.12** with SQLite support. Download and extract the repository or clone it with the following commands:
 
 ```sh
-git clone --branch fix/windows-live-monitor https://github.com/YazhiniJE/AgentTrace.git
+git clone --branch main https://github.com/YazhiniJE/AgentTrace.git
 cd AgentTrace
 ```
 
@@ -84,12 +84,11 @@ The first line gives the decision, severity and confidence. Open the printed `re
 **Recommended judging walkthrough:** install the model and AI dependencies below, launch `python showcase.py --serve`, open the local dashboard, select Case 01 and click **Run**. Follow Summary, Causes, Evidence and Activity; download the diagnosis JSON, trace and usage. Case 02 demonstrates a distinct schema/type-contract failure. Cases 10, 11, 12, 13 and 14 cover incomplete evidence, contradiction, healthy operation, false alarm and concurrent faults. A numbered-case Run executes real local inference where an alert exists; the offline practice ZIP is deterministic and must not be presented as an LLM run.
 
 1. In terminal 1 run `python showcase.py --serve`. Leave it running.
-2. Open [Live monitor](http://127.0.0.1:8088/?case=live) or select **Live monitor** under **Test case**.
-3. In terminal 2 run `python demo_level01.py --scenario normal`. Wait for **All clear**.
-4. Run `python demo_level01.py --scenario schema`. Expect **Problem detected**. Keep the tab visible and close expanded details to allow the next 10-second refresh.
-5. Inspect **Summary**, **Causes**, **Evidence** and **Activity**. Expand **Usage and downloads** in Summary for JSON exports. Stop the server with Ctrl+C.
+2. Open the [dashboard](http://127.0.0.1:8088/), select Case 12 and click Run to check a healthy case.
+3. Select Case 02 and click Run to inspect the captured schema incident.
+4. Inspect **Summary**, **Causes**, **Evidence**, **Remediation** and **Activity**. Expand **Usage and downloads** in Activity for JSON exports.
 
-The live monitor reads the latest local batch and its matching published investigation. The local JSON endpoint is [GET /api/latest](http://127.0.0.1:8088/api/latest). The **Run** button on a numbered case uses local Ollama with the optional AI dependencies. For offline access to all 14 practice reviews, run `python showcase.py`, extract the printed `practice.zip` and open `index.html`.
+The live monitoring API remains available at [GET /api/latest](http://127.0.0.1:8088/api/latest). The **Run** button on a numbered case uses local Ollama with the optional AI dependencies. For offline access to all 14 Level 1 practice reviews, run `python showcase.py`, extract the printed `practice.zip` and open `index.html`.
 
 ### Continuous monitoring
 

@@ -34,7 +34,8 @@ class Level2Tests(unittest.TestCase):
                 self.assertFalse(saved['changes_applied'])
                 self.assertEqual(saved['investigation'], diagnosis)
                 self.assertTrue(set(saved['recommendation']['evidence_ids']) <= {r['id'] for r in saved['evidence']})
-                self.assertEqual(saved['recommendation']['action_type'], 'monitor' if case in ('quiet','demand') else 'investigate')
+                expected = {'quiet': 'monitor', 'demand': 'monitor', 'catalog': 'advisory_recovery'}
+                self.assertEqual(saved['recommendation']['action_type'], expected.get(case, 'investigate'))
                 self.assertIn('No changes applied',render(saved))
                 dest = export(saved,self.root/'exports')
                 self.assertEqual(json.loads((dest/'approval.json').read_text()),saved)
@@ -55,6 +56,23 @@ class Level2Tests(unittest.TestCase):
         self.assertEqual(recommendation['action_type'], 'advisory_recovery')
         self.assertEqual(recommendation['target']['path'], 'pipelines/transformation.py')
         self.assertIn('price_per_unit to unit_price', recommendation['description'])
+        self.assertEqual(package['crt']['status'], 'completed')
+        trials = {row['fix']: row for row in package['crt']['trials']}
+        self.assertEqual(trials['keep_original']['status'], 'failed')
+        self.assertEqual(trials['add_empty_field']['status'], 'failed')
+        self.assertEqual(trials['rename_field']['status'], 'passed')
+        self.assertTrue(all(trials['rename_field']['checks'].values()))
+        self.assertEqual(trials['rename_field']['computed_revenue'], 163000)
+        # A verified mapping can be ranked even when the absent field is
+        # still listed as an RCA gap. A failed CRT result cannot supply that evidence.
+        from fixrank.integration import rank_candidates
+        if package["fixrank"]["status"] == "ranked":
+            incomplete = copy.deepcopy(package["investigation"])
+            incomplete["diagnosis"]["missing_evidence"] = ["unit_price"]
+            ranking = rank_candidates(incomplete, [recommendation], crt=package["crt"])
+            self.assertEqual(ranking["status"], "ranked")
+            self.assertIn("ranking_scope", ranking)
+            self.assertEqual(rank_candidates(incomplete, [recommendation])["status"], "not_run")
         for change in ('unit', 'total', 'missing'):
             altered = copy.deepcopy(diagnosis)
             manifest = next(r['data'] for r in altered['evidence'] if r['source'] == 'source_manifest.json')
@@ -65,6 +83,35 @@ class Level2Tests(unittest.TestCase):
             else:
                 del manifest['field_mapping']
             self.assertEqual(recommend(altered, bundle=bundle)['recommendation']['action_type'], 'investigate')
+
+    def test_fixrank_scores_only_verified_and_supported_candidates(self):
+        from fixrank.integration import rank_candidates
+        from fixrank.predict_fix import rank_fixes
+        try:
+            import sklearn
+        except ImportError:
+            self.skipTest('optional FixRank dependency unavailable')
+        scores = rank_fixes('schema_mismatch', 1, ['update_schema', 'restart_service'])
+        self.assertEqual([r['fix'] for r in scores], ['update_schema', 'restart_service'])
+        self.assertEqual(rank_fixes('schema_mismatch', 0, ['update_schema']), [])
+        _, package = run_case('library')
+        report = copy.deepcopy(package['investigation'])
+        report['diagnosis'].update(primary_root_cause='Library version mismatch',
+                                   confidence='high', missing_evidence=[])
+        supported = next(h for h in report['hypotheses'] if h['evidence_ids'])
+        supported['status'] = 'supported'
+        for hypothesis in report['hypotheses']:
+            if hypothesis is not supported:
+                hypothesis['status'] = 'open'
+        report['diagnosis']['domain'] = 'Framework or application-code defect'
+        if not report['diagnosis']['evidence_ids']:
+            report['diagnosis']['evidence_ids'] = supported['evidence_ids']
+        alternatives = [{'id':'recover','action_type':'advisory_recovery'}, {'id':'investigate','action_type':'investigate'}]
+        ranking = rank_candidates(report, alternatives)
+        self.assertEqual(ranking['status'], 'ranked')
+        self.assertEqual([r['candidate_id'] for r in ranking['rankings']], ['recover'])
+        report['conflicts'].append({'kind':'measurement'})
+        self.assertEqual(rank_candidates(report, alternatives)['rankings'], [])
 
     def test_partial_timeout_does_not_promote_remediation(self):
         diagnosis,_=run_case('demand')

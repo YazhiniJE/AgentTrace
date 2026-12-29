@@ -17,7 +17,10 @@ LEVEL2_CASES = (*CASES, "patch", "validation")
 
 
 def make_level2_case(bundle, case, *, followup=False):
-    if case == "patch":
+    if case == "catalog":
+        from remediation.examples import make_schema_case
+        make_schema_case(bundle)
+    elif case == "patch":
         from remediation.examples import make_patch_case
         make_patch_case(bundle)
     elif case == "validation":

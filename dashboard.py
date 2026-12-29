@@ -15,7 +15,7 @@ from agent.evidence import EvidenceStore, latest_bundle
 from agent.monitor import lookup
 from agent.publication import publication_issue
 from agent.plain import (facts as evidence_facts, measured_cause, recommended_fix,
-                         remaining_gaps, source_name, usage_label, verification_label)
+                         remaining_gaps, schema_checked, source_name, usage_label, verification_label)
 from showcase import CASES
 from agent.report import render as review
 
@@ -33,11 +33,11 @@ def level2_case(value):
 
 
 def level2_data(case):
-    if case not in ("patch","validation"):
+    if case not in ("catalog","patch","validation"):
         return run_demo(case)
-    from level2 import make_level2_case
+    from level2 import make_level2_case, LEVEL2_CASES
     with TemporaryDirectory() as temp:
-        bundle = Path(temp).resolve() / ("sample-15" if case=="patch" else "sample-16")
+        bundle = Path(temp).resolve() / f"sample-{LEVEL2_CASES.index(case)+1:02d}"
         make_level2_case(bundle, case)
         return read_batch(bundle)
 
@@ -200,7 +200,8 @@ def review_panel(package, approval=None):
     display = {"tags": {row["id"]: source_name(row["source"]) for row in (approval or package)["evidence"]}}
     if approval:
         display.update(
-            verification=verification_label(approval["verification"]),
+            verification=verification_label(approval["verification"], schema_checked=schema_checked(approval)),
+            schema_checked=schema_checked(approval),
             alternatives=[verification_label(c["verification"]) for c in approval["alternatives"]],
             gaps=remaining_gaps(approval),
             method=usage_label(approval["usage"]["remediation"]["mode"]),

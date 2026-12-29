@@ -3,3 +3,5 @@ langgraph==1.3.5
 langchain-openai==1.8.11
 # Level 2: parse proposed SQL changes without executing them.
 sqlglot==30.41.0
+# FixRank random forest, trained locally from the branch's versioned examples.
+scikit-learn==1.10.0
