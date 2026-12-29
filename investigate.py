@@ -152,6 +152,32 @@ def process(bundle, args):
             result = test_candidate(source_file, fix)
             package["crt_results"].append(result)
 
+            # CRT risk assessment
+    passed_fixes = [
+        result for result in package["crt_results"]
+        if result["status"] == "PASS"
+    ]
+
+    if passed_fixes:
+        package["crt_risk_assessment"] = {
+            "selected_fix": passed_fixes[0]["fix"],
+            "risk_level": "MEDIUM",
+            "reason": (
+                "The fix passed isolated schema and data-quality "
+                "checks, but production compatibility has not been verified."
+            ),
+            "human_approval_required": True,
+            "production_execution": "NOT_AUTHORIZED"
+        }
+    else:
+        package["crt_risk_assessment"] = {
+            "selected_fix": "None",
+            "risk_level": "HIGH",
+            "reason": "No candidate remediation passed CRT validation.",
+            "human_approval_required": True,
+            "production_execution": "NOT_AUTHORIZED"
+        }
+
 
     path = save(package, args.output, bundle)
 
