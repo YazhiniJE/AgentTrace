@@ -1,4 +1,6 @@
 """Level 01 CLI: investigate a completed bundle or the local live monitor."""
+from fixrank.predict_fix import rank_fixes
+from fixrank.crt import test_schema_fix
 import argparse
 from agent.evidence import EvidenceStore, latest_bundle, directory
 import time
@@ -38,18 +40,172 @@ def poll(args, seen, failures):
         failures.pop(run, None)
 
 
-def process(bundle,args):
-    package=run_investigation(bundle,args,args.alert_id,args.max_calls,args.seconds)
-    path=save(package,args.output,bundle)
-    print(f"{package['decision']} | severity={package['severity']} | confidence={package['diagnosis']['confidence']}",flush=True)
-    print("Investigation mode:",package["usage"]["mode"],flush=True)
+def get_fixrank_recommendations(package):
+
+    diagnosis = package.get("diagnosis", {})
+
+    # Only recommend fixes for confirmed real incidents
+    if package.get("decision") != "real_incident":
+        return []
+
+    if not diagnosis.get("primary_root_cause"):
+        return []
+
+    if diagnosis.get("confidence") == "low":
+        return []
+
+    # Find the uniquely supported hypothesis
+    supported = [
+        h for h in package.get("hypotheses", [])
+        if h.get("status") == "supported"
+    ]
+
+    if len(supported) != 1 or package.get("conflicts"):
+        return []
+
+    domain = supported[0].get("domain")
+
+    # Map AgentTrace domains to FixRank categories and fixes
+    fix_map = {
+        "schema": (
+            "schema_mismatch",
+            ["update_schema"]
+        ),
+        "pipeline": (
+            "pipeline_failure",
+            ["check_pipeline_logs", "retry_pipeline"]
+        ),
+        "sql": (
+            "runtime_error",
+            ["fix_code"]
+        ),
+        "code": (
+            "runtime_error",
+            ["fix_code"]
+        ),
+        "cloud": (
+            "cloud_degradation",
+            ["check_service_status", "review_configuration"]
+        ),
+        "access": (
+            "expired_token",
+            ["refresh_token"]
+        ),
+        "infra": (
+            "configuration_error",
+            ["review_configuration", "rollback_configuration"]
+        ),
+        "dependency": (
+            "api_rate_limit",
+            ["add_retry", "increase_timeout"]
+        ),
+        "quality": (
+            "missing_data",
+            ["restore_data"]
+        )
+    }
+
+    if domain not in fix_map:
+        return []
+
+    failure_type, candidate_fixes = fix_map[domain]
+
+    # Require complete evidence before ranking
+    missing = diagnosis.get("missing_evidence", [])
+
+    if missing:
+        return []
+
+    return rank_fixes(
+        failure_type,
+        1,
+        candidate_fixes
+    )
+
+
+
+def process(bundle, args):
+    package = run_investigation(
+        bundle, args, args.alert_id, args.max_calls, args.seconds
+    )
+
+    package["remediation_recommendations"] = (
+        get_fixrank_recommendations(package)
+    )
+
+    # CRT: Test schema remediation in isolation
+    package["crt_result"] = {
+        "status": "NOT_TESTED",
+        "reason": "No supported schema remediation selected"
+    }
+
+    recommendations = package["remediation_recommendations"]
+
+    if any(item["fix"] == "update_schema" for item in recommendations):
+
+        source_file = Path(bundle) / "source.csv"
+
+        package["crt_result"] = test_schema_fix(
+            source_file,
+            required_fields=["unit_price"],
+            aliases={"price_per_unit": "unit_price"}
+        )
+
+    path = save(package, args.output, bundle)
+
+    print(
+        f"{package['decision']} | severity={package['severity']} "
+        f"| confidence={package['diagnosis']['confidence']}",
+        flush=True
+    )
+
+    print("Investigation mode:", package["usage"]["mode"], flush=True)
+
     if "confidence_score" in package["diagnosis"]:
-        print("Evidence confidence score:",package["diagnosis"]["confidence_score"],"/ 100",flush=True)
-    print("Diagnosis:",package["diagnosis"]["what_went_wrong"],flush=True)
+        print(
+            "Evidence confidence score:",
+            package["diagnosis"]["confidence_score"],
+            "/ 100",
+            flush=True
+        )
+
+    print(
+        "Diagnosis:",
+        package["diagnosis"]["what_went_wrong"],
+        flush=True
+    )
+
+    print("\nFIXRANK RECOMMENDATIONS:", flush=True)
+
+    if recommendations:
+        for index, item in enumerate(recommendations, 1):
+            print(
+                f"{index}. {item['fix']} "
+                f"-> Model score: {item['success_probability']}%",
+                flush=True
+            )
+    else:
+        print("No recommendations available.", flush=True)
+
+    print("\nCRT REMEDIATION TEST:", flush=True)
+
+    for key, value in package["crt_result"].items():
+        print(f"{key}: {value}", flush=True)
+
     for conflict in package.get("conflicts", []):
-        print("Conflict:", conflict["claim"], "| Check:", conflict["verify"], flush=True)
-    print("Review:",path/"review.html",flush=True)
+        print(
+            "Conflict:",
+            conflict["claim"],
+            "| Check:",
+            conflict["verify"],
+            flush=True
+        )
+
+    print("Review:", path / "review.html", flush=True)
+
     return package
+
+
 
 
 def main():
