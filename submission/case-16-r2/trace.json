@@ -1,0 +1,351 @@
+[
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-alerts-001"
+    ],
+    "status": "ok",
+    "tool": "read_alerts"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-config-001"
+    ],
+    "status": "ok",
+    "tool": "read_config"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-run-001"
+    ],
+    "status": "ok",
+    "tool": "read_run"
+  },
+  {
+    "event": "graph_node",
+    "node": "Investigator",
+    "round": 1
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-logs-001"
+    ],
+    "status": "ok",
+    "tool": "read_logs"
+  },
+  {
+    "event": "agent_tool_call",
+    "evidence_ids": [
+      "E-logs-001",
+      "E-run-001"
+    ],
+    "status": "ok",
+    "tool": "query_logs"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-metrics-001"
+    ],
+    "status": "ok",
+    "tool": "read_metrics"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [],
+    "status": "missing",
+    "tool": "read_manifest"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [],
+    "status": "missing",
+    "tool": "read_source"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-report-001"
+    ],
+    "status": "ok",
+    "tool": "read_report"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-observations-001"
+    ],
+    "status": "ok",
+    "tool": "read_observations"
+  },
+  {
+    "event": "agent_tool_call",
+    "evidence_ids": [
+      "E-metrics-001",
+      "E-report-001",
+      "E-observations-001"
+    ],
+    "status": "ok",
+    "tool": "get_metrics"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [],
+    "status": "ok",
+    "tool": "read_changes"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [],
+    "status": "ok",
+    "tool": "read_code"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [],
+    "status": "missing",
+    "tool": "read_history"
+  },
+  {
+    "event": "agent_tool_call",
+    "evidence_ids": [],
+    "status": "ok",
+    "tool": "get_recent_changes"
+  },
+  {
+    "event": "agent_tool_call",
+    "evidence_ids": [
+      "E-run-001"
+    ],
+    "status": "ok",
+    "tool": "get_execution_history"
+  },
+  {
+    "event": "graph_node",
+    "node": "Diagnostician",
+    "round": 1
+  },
+  {
+    "bindings": [
+      {
+        "id": "H1",
+        "status": null,
+        "test": "check_0"
+      },
+      {
+        "id": "H2",
+        "status": null,
+        "test": "healthy"
+      }
+    ],
+    "component": null,
+    "event": "comparison_review",
+    "round": 1,
+    "selection": null,
+    "stage": "diagnostician"
+  },
+  {
+    "event": "hypothesis_generated",
+    "hypotheses": [
+      {
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001"
+        ],
+        "hypothesis": "stock_query failed because the filter returned the wrong number of rows",
+        "id": "H1",
+        "status": "open"
+      },
+      {
+        "evidence_ids": [
+          "E-run-001"
+        ],
+        "hypothesis": "All tasks completed successfully",
+        "id": "H2",
+        "status": "open"
+      }
+    ],
+    "round": 1
+  },
+  {
+    "event": "graph_node",
+    "node": "Verifier",
+    "round": 1
+  },
+  {
+    "bindings": [
+      {
+        "id": "H1",
+        "status": "supported",
+        "test": "check_0"
+      },
+      {
+        "id": "H2",
+        "status": "weakened",
+        "test": "healthy"
+      }
+    ],
+    "component": "stock_query",
+    "event": "comparison_review",
+    "round": 1,
+    "selection": "H1",
+    "stage": "verifier"
+  },
+  {
+    "assessments": [
+      {
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001"
+        ],
+        "hypothesis": "stock_query failed because the filter returned the wrong number of rows",
+        "id": "H1",
+        "reason": "stock_query failed because the filter returned the wrong number of rows",
+        "status": "supported",
+        "support": "observed"
+      },
+      {
+        "evidence_ids": [
+          "E-run-001"
+        ],
+        "hypothesis": "All tasks completed successfully",
+        "id": "H2",
+        "reason": "The execution history records a failed task.",
+        "status": "weakened"
+      }
+    ],
+    "checked_selection": "H1",
+    "confidence_score": 75,
+    "event": "hypothesis_review",
+    "gaps": [],
+    "model_decision": "real_incident",
+    "round": 1
+  },
+  {
+    "decision": "stop",
+    "event": "graph_route",
+    "round": 1,
+    "threshold": 70
+  },
+  {
+    "stage": "remediation_planning"
+  },
+  {
+    "evidence_ids": [],
+    "stage": "change_inspection",
+    "status": "No additional change metadata available"
+  },
+  {
+    "evidence_ids": [
+      "E-remediation-001"
+    ],
+    "stage": "target_inspection",
+    "status": "Target snapshots retrieved"
+  },
+  {
+    "evidence_ids": [
+      "E-validation-001"
+    ],
+    "stage": "contract_inspection",
+    "status": "Scoped synthetic acceptance contract retrieved"
+  },
+  {
+    "stage": "remediation_generation"
+  },
+  {
+    "candidates": 1,
+    "mode": "llm_generation",
+    "stage": "remediation_generated"
+  },
+  {
+    "attempts": 25,
+    "candidates": 2,
+    "stage": "bounded_repair_search"
+  },
+  {
+    "stage": "remediation_verification"
+  },
+  {
+    "baseline_passed": 2,
+    "candidate": "generated-1",
+    "candidate_passed": 2,
+    "stage": "counterfactual_validation",
+    "status": "failed",
+    "total": 6
+  },
+  {
+    "baseline_passed": 2,
+    "candidate": "search-1",
+    "candidate_passed": 6,
+    "stage": "counterfactual_validation",
+    "status": "passed",
+    "total": 6
+  },
+  {
+    "baseline_passed": 2,
+    "candidate": "search-2",
+    "candidate_passed": 6,
+    "stage": "counterfactual_validation",
+    "status": "passed",
+    "total": 6
+  },
+  {
+    "candidate": "search-1",
+    "mode": "llm_generation_and_verification",
+    "stage": "remediation_selected"
+  },
+  {
+    "stage": "risk_assessment"
+  },
+  {
+    "stage": "approval_ready"
+  },
+  {
+    "changed_sources": [
+      "remediation_validation.json"
+    ],
+    "checks": [
+      {
+        "evidence_ids": [
+          "E-run-001",
+          "E-observations-001",
+          "E-logs-001"
+        ],
+        "text": "stock_query recorded filtered_rows of 1 against 3 expected. The failure log confirms those values (FILTER_CARDINALITY_REJECTED)."
+      },
+      {
+        "evidence_ids": [
+          "E-report-001",
+          "E-metrics-001"
+        ],
+        "text": "Saved report has 0 rows. Monitoring recorded 0 rows. Expected count was 3."
+      },
+      {
+        "evidence_ids": [
+          "E-remediation-001",
+          "E-validation-001"
+        ],
+        "text": "Original passed 2/6 tests. The proposed change passed 6/6."
+      }
+    ],
+    "comment": "Check the SQL filter boundary with the three additional acceptance cases.",
+    "missing_evidence": [],
+    "newly_read_sources": [],
+    "no_longer_read": [],
+    "previous_action": "Review a minimal source correction found by bounded repair search.",
+    "previous_cause": "stock_query failed because the filter returned the wrong number of rows",
+    "previous_revision": 1,
+    "same_action": true,
+    "same_cause": true,
+    "sources": "Updated records in remediation_validation.json. The validation set grew from 3 to 6 cases.",
+    "stage": "engineer_requested_investigation",
+    "summary": "Diagnosis unchanged, recommendation unchanged."
+  }
+]

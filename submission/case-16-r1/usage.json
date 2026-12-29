@@ -1,0 +1,100 @@
+{
+  "investigation": {
+    "agent_tool_calls": 3,
+    "errors": [],
+    "external_services": [],
+    "graph_rounds": 1,
+    "inference": [
+      {
+        "call": 1,
+        "context_window": 4096,
+        "input_tokens": 853,
+        "output_tokens": 72,
+        "seconds": 7.758,
+        "stage": "diagnostician",
+        "valid_json": true
+      },
+      {
+        "call": 2,
+        "context_window": 4096,
+        "input_tokens": 934,
+        "output_tokens": 184,
+        "seconds": 43.478,
+        "stage": "verifier",
+        "valid_json": true
+      }
+    ],
+    "input_tokens": 1787,
+    "mode": "langgraph_llm",
+    "model_calls": 2,
+    "model_requested": "qwen2.5:7b",
+    "model_returned": [
+      "qwen2.5:7b"
+    ],
+    "output_tokens": 256,
+    "package_versions": {
+      "langchain-core": "1.9.6",
+      "langchain-openai": "1.8.11",
+      "langgraph": "1.3.5"
+    },
+    "playbook_sha256": "c7f91a357507436552e7bde26ce447632f7da421b1da637c281fb3e653efb78c",
+    "prompt_sha256": "1c541bb00c9d4697da89b6462e8d0938234bd23d9b865470880413dd345ea8df",
+    "provider": "local",
+    "seed": 42,
+    "temperature": 0,
+    "test_model_injected": false,
+    "tool_calls": 10,
+    "verification_threshold": 70,
+    "wall_seconds": 56.207
+  },
+  "remediation": {
+    "external_services": [],
+    "generation": {
+      "errors": [],
+      "external_services": [],
+      "inference": [
+        {
+          "call": 1,
+          "context_window": 4096,
+          "input_tokens": 313,
+          "output_tokens": 81,
+          "seconds": 15.455,
+          "stage": "remediation_generation",
+          "valid_json": true
+        }
+      ],
+      "input_tokens": 313,
+      "mode": "llm_generation",
+      "model_calls": 1,
+      "model_requested": "qwen2.5:7b",
+      "model_returned": [
+        "qwen2.5:7b"
+      ],
+      "output_tokens": 81,
+      "package_versions": {
+        "langchain-core": "1.9.6",
+        "langchain-openai": "1.8.11",
+        "langgraph": "1.3.5"
+      },
+      "prompt_sha256": "8fccefefdf1993ed57227d0883353b8612023b4d0f91a62bc384a35ce411ac78",
+      "provider": "local",
+      "seed": 42,
+      "temperature": 0,
+      "test_model_injected": false
+    },
+    "input_tokens": 313,
+    "mode": "llm_generation_and_verification",
+    "model_calls": 1,
+    "output_tokens": 81,
+    "playbook_sha256": "eda907a1e5100c7b09066f04f0dc51946f276cf2e9394168408c94a8d482e6a4",
+    "selection": {
+      "external_services": [],
+      "input_tokens": 0,
+      "mode": "deterministic_verification_ranking",
+      "model_calls": 0,
+      "output_tokens": 0
+    },
+    "tool_calls": 3,
+    "wall_seconds": 16.803
+  }
+}

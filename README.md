@@ -4,32 +4,56 @@
 
 **Team: IoTriple**
 
-**Level 2 development:** The dashboard now supports novel source proposals, bounded counterfactual validation, evaluation results and a revisioned human approval package. See [Level 2 usage and architecture](docs/LEVEL_2.md) for the new workflow, CLI and optional target snapshot format. The original Level 1 documentation below describes the diagnosis baseline.
+AgentTrace turns a data-platform alert into an evidence-backed diagnosis, a remediation recommendation, and a versioned package for human review. Level 1 scopes evidence and checks competing explanations. Level 2 proposes a fix or asks for more evidence, tests supported candidates in isolation, and records the engineer's decision. Approval never applies a change.
 
-AgentTrace investigates abnormal signals from data platforms. It follows dependencies, compares operational records, tests competing explanations and produces a diagnosis with citations for an engineer to review. The investigator has read-only access to the evidence. It never applies a repair.
+## Submission materials
 
+| Requirement | Where to find it |
+| --- | --- |
+| Source code | [Level 1 investigation](agent/), [Level 2 remediation](remediation/), [approval workflow](approval/), and [dashboard entry point](dashboard.py) |
+| Technical design | [Level 2 technical design (DOCX)](docs/LEVEL_2_TECHNICAL_DESIGN.docx) and [implementation guide](docs/LEVEL_2.md) |
+| Approval packages and reasoning traces | [Submission samples](submission/README.md) with JSON approvals, printable reviews, and evidence-linked investigation and verification traces |
+| AI usage declaration | [Submission usage declaration](submission/AI_USAGE.md) with per-stage measurements from the included runs |
+| Evaluation | [Historical 42-case evaluation](docs/LEVEL_2_EVALUATION.md) and [Level 1 reliability audit](LEVEL1_FINAL_AUDIT.md) |
 
-[Level 2 technical design](docs/LEVEL_2_TECHNICAL_DESIGN.docx) · [Evaluation results](docs/LEVEL_2_EVALUATION.md) · [Level 1 reliability audit](LEVEL1_FINAL_AUDIT.md) · [Run a demo](#run-a-demo)
+## How Level 2 evaluates fixes
+
+**Remediation ranking.** This submission uses evidence gates, playbook options, Ollama, and bounded structural search. The verifier independently checks the evidence, target and candidate before a recommendation reaches approval.
+
+**Counterfactual Remediation Twin (CRT).** The isolated validator runs the captured original and proposed replacement against the supplied acceptance examples. It supports read-only SQL on synthetic in-memory tables, a restricted Python expression evaluator, and bounded JSON configuration operations. It records pass or fail, compares results with the original behavior, and checks that previously passing examples remain passing. Schema recovery advice separately checks the available producer contract, field meaning, units and totals. The dashboard exposes validation results, risk, and rollback for engineer review. Production effectiveness remains unverified.
+
+The separate [FixRank and CSV CRT prototype](https://github.com/YazhiniJE/AgentTrace/tree/4eab62254d07107b5168293464aff260189807cb/fixrank) trains a Random Forest on 18 illustrative incidents. It gates on evidence completeness and ranks known fixes using failure category, candidate type, and labeled outcomes. Its CSV validator tests field rename, empty-field insertion, and the original structure in a temporary copy, then checks field presence, values, and row preservation. The prototype scores are advisory. The submitted dashboard and the exports below use the Ollama and bounded-search workflow described above.
 
 ## Level 2 quick start
 
-From the repository root, with Python 3.12 and Ollama installed, run `./setup.sh`. It prepares the virtual environment, starts Ollama if needed, downloads qwen2.5:7b when missing and serves the [dashboard](http://127.0.0.1:8088/). Use `./setup.sh --check` to run offline checks. For a fresh checkout, select the intended revision before setup.
+From the repository root, use Python 3.12 and Ollama. On Linux or macOS, run `./setup.sh` to prepare the virtual environment, start Ollama if needed, pull `qwen2.5:7b`, and launch the dashboard. `./setup.sh --check` runs the automated checks.
+
+On Windows, start the Ollama app or run `ollama serve` in a separate terminal. Then run these commands in PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-ai.txt
+ollama pull qwen2.5:7b
+.\.venv\Scripts\python.exe dashboard.py
+```
+
+Open the [local dashboard](http://127.0.0.1:8088/).
 
 1. Select Case 16 and click Run. Check the filter row count in Causes and the proposed SQL change in Remediation. Expand Compare test outputs to inspect the isolated checks.
 2. Open Approval. Review the risk and rollback plan, then record a decision. Approval records the review only. Request investigation to create a new revision.
-3. For a live alert, start `.venv/bin/python investigate.py --watch --agent langgraph --model qwen2.5:7b` after creating the runtime directory with `mkdir -p runtime`. In another terminal run `.venv/bin/python main.py demo --scenario schema`. Select Live monitor, wait for the diagnosis, then click Prepare approval.
-4. Generate all 16 practice packages with `.venv/bin/python level2.py --all --model qwen2.5:7b --output reports/submission`. Each contains JSON, HTML, trace and usage. The evaluation page shows local runs. See the [historical 42-case evaluation](docs/LEVEL_2_EVALUATION.md) for original results across development builds.
+3. For a live alert, create the `runtime` directory and start `python investigate.py --watch --agent langgraph --model qwen2.5:7b` with the virtual environment active. In another terminal run `python main.py demo --scenario schema`. Select **Live monitor**, wait for the diagnosis, then click **Prepare approval**.
+4. Generate all 16 practice packages with `python level2.py --all --model qwen2.5:7b --output reports/submission` in the virtual environment. Each contains JSON, HTML, trace, and usage files. The evaluation page shows local runs. See the [historical 42-case evaluation](docs/LEVEL_2_EVALUATION.md) for original results across development builds.
 
 ## Run a demo
 
 Use **Python 3.12** with SQLite support. Download and extract the repository or clone it with the following commands:
 
 ```sh
-git clone https://github.com/YazhiniJE/AgentTrace.git
+git clone --branch fix/windows-live-monitor https://github.com/YazhiniJE/AgentTrace.git
 cd AgentTrace
 ```
 
- Open a terminal in the folder containing `demo_level01.py`. The offline path uses the standard library and needs no account, API key, cloud project or model download.
+Open a terminal in the folder containing `demo_level01.py`. The offline path uses the standard library and needs no account, API key, cloud project or model download.
 
 ```sh
 python --version
@@ -219,7 +243,7 @@ python verify.py
 python -m unittest benchmarks.test_benchmark benchmarks.stage3.test_stage3 benchmarks.stage4.test_stage4 benchmarks.stage5.test_stage5
 ```
 
-Install the optional AI dependencies to include graph tests. Automated model tests use scripted responses or mock transport. To assess actual inference, run the model commands above and inspect the resulting evidence, selected cause and usage. See the [benchmark protocol](benchmarks/README.md) and [verifier evaluation](MEMBER1_REPAIR.md). The integration guide records 112 project tests and 20 offline benchmark tests passing; rerun at the exact submitted revision rather than treating those historical results as a fresh verification.
+Install the optional AI dependencies to include graph and SQL validation tests. The Windows submission code passed 145 project tests and 21 benchmark tests. Automated model tests use scripted responses or mock transport. The [submission samples](submission/README.md) record actual Ollama inference. See the [benchmark protocol](benchmarks/README.md) and [verifier evaluation](MEMBER1_REPAIR.md) for the evaluation methods.
 
 For a real local-model evaluation (Ollama running), use `python -m benchmarks.verification_live reports/live-review`. The development cases and historical benchmarks are not a measure of accuracy on hidden or production incidents.
 

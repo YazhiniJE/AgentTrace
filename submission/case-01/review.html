@@ -1,0 +1,700 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Incident investigation</title><style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#eef2f6;color:#162a3b;margin:0}
+main{max-width:1040px;margin:auto;padding:32px}h1{font-size:32px;margin:12px 0 22px}h2{font-size:19px;margin:0 0 14px}
+.top{display:flex;justify-content:space-between;gap:16px;color:#4b6176;font-size:12px;text-transform:uppercase;letter-spacing:.8px}
+.cards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.cards div,section,details{background:white;border:1px solid #d7e0e8;border-radius:12px;padding:18px;margin-bottom:14px}
+small{display:block;color:#4b6176}b{display:block;margin-top:5px}.lead{font-size:20px;font-weight:600}.muted{font-size:12px;color:#526477}
+article:target{background:#fff5d6;outline:3px solid #b58412;scroll-margin-top:16px}main{overflow-wrap:anywhere}details summary{font-weight:650;cursor:pointer}details article{border-top:1px solid #d7e0e8;padding-top:10px}
+pre{background:#f2f5f8;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:6px}
+a{color:#12668a}li{margin:8px 0}p{line-height:1.55}.gate{border-left:4px solid #0d7281;padding:10px 14px;background:#dcefed}
+.evidence-tag{display:inline-block;text-decoration:none;background:#e7f0f6;padding:2px 9px;border-radius:12px;font-size:13px}
+@media(max-width:600px){main{padding:18px}.top{flex-direction:column}}
+</style></head><body><main><section><h2>Level 2 recommendation</h2><p><strong>Check the unfinished prerequisites for Shutter. Retry after the owner confirms the count rose from 3 to 4.</strong></p>
+    <p>Proposed only. No changes applied.</p><p>Rationale shutter failed because required earlier tasks were unfinished</p><p>Target component shutter, repository Unknown, file Unknown, revision Unknown</p>
+    <p>Backed by evidence, not yet tested · Risk high · Review pending · Revision 1</p><p><a class="evidence-tag" href="#E-observations-001">Reading</a> <a class="evidence-tag" href="#E-logs-001">Log</a> <a class="evidence-tag" href="#E-run-001">Run</a> <a class="evidence-tag" href="#E-config-001">Configuration</a></p>
+    <details><summary>Proposed diff and technical verification</summary><pre>No exact patch available</pre><ul><li>Evidence references: References resolve to retrieved records</li><li>Cause and target: Requires an established unique cause and consistent target</li></ul></details>
+    <details><summary>Risks and impacted components</summary><ul><li>Recovery or reprocessing may interrupt downstream work or produce duplicate/inconsistent output.</li><li>The proposed change requires resource-owner review and independent validation before any external action.</li><li>The exact file or setting is unknown; the engineer must confirm the target and rollback procedure.</li><li>Verify prerequisite completion and idempotent retry boundaries before reprocessing.</li></ul><ul><li>shutter</li><li>sky_map</li><li>sky_map</li></ul><p><a class="evidence-tag" href="#E-run-001">Run</a> <a class="evidence-tag" href="#E-config-001">Configuration</a> <a class="evidence-tag" href="#E-observations-001">Reading</a> <a class="evidence-tag" href="#E-logs-001">Log</a></p></details>
+    <details><summary>Validation and rollback</summary><ul><li>Confirm the next execution completes successfully and the original alert clears.</li><li>Compare tiles_published on sky_map with its recorded expectation (48).</li><li>Confirm completed_predecessors returns from observed 3 to the recorded expectation 4 on shutter.</li><li>Reconcile source and published output, checking for loss, duplicates and downstream regressions.</li></ul><p>Capture the current settings and state before action. The resource owner must define a reversible procedure and a safe retry boundary; exact rollback steps require the target configuration.</p><ul><li>Confirm ownership and current target state before any engineer action.</li></ul></details>
+    <details><summary>Alternatives and selection</summary><p>Local model selected an independently checked candidate</p><ul><li>Confirm the prerequisite, retry boundaries and idempotency before requesting recovery. — Insufficient evidence</li></ul></details>
+    <details><summary>Approval history and usage</summary><pre>{
+  &quot;approval&quot;: {
+    &quot;id&quot;: &quot;c702f0b482d848d4a19d69c98602735b&quot;,
+    &quot;revision&quot;: 1,
+    &quot;digest&quot;: &quot;c42785fd1dd82134aaef39d5afa07edb8b59879f04d911929b16dc7d65d1c729&quot;,
+    &quot;status&quot;: &quot;pending&quot;,
+    &quot;created_at&quot;: &quot;2026-12-29T18:00:17.372931+00:00&quot;,
+    &quot;history&quot;: []
+  },
+  &quot;usage&quot;: {
+    &quot;investigation&quot;: {
+      &quot;agent_tool_calls&quot;: 2,
+      &quot;errors&quot;: [],
+      &quot;external_services&quot;: [],
+      &quot;graph_rounds&quot;: 1,
+      &quot;inference&quot;: [
+        {
+          &quot;call&quot;: 1,
+          &quot;context_window&quot;: 4096,
+          &quot;input_tokens&quot;: 819,
+          &quot;output_tokens&quot;: 57,
+          &quot;seconds&quot;: 36.888,
+          &quot;stage&quot;: &quot;diagnostician&quot;,
+          &quot;valid_json&quot;: true
+        },
+        {
+          &quot;call&quot;: 2,
+          &quot;context_window&quot;: 4096,
+          &quot;input_tokens&quot;: 901,
+          &quot;output_tokens&quot;: 195,
+          &quot;seconds&quot;: 42.394,
+          &quot;stage&quot;: &quot;verifier&quot;,
+          &quot;valid_json&quot;: true
+        }
+      ],
+      &quot;input_tokens&quot;: 1720,
+      &quot;mode&quot;: &quot;langgraph_llm&quot;,
+      &quot;model_calls&quot;: 2,
+      &quot;model_requested&quot;: &quot;qwen2.5:7b&quot;,
+      &quot;model_returned&quot;: [
+        &quot;qwen2.5:7b&quot;
+      ],
+      &quot;output_tokens&quot;: 252,
+      &quot;package_versions&quot;: {
+        &quot;langchain-core&quot;: &quot;1.9.6&quot;,
+        &quot;langchain-openai&quot;: &quot;1.8.11&quot;,
+        &quot;langgraph&quot;: &quot;1.3.5&quot;
+      },
+      &quot;playbook_sha256&quot;: &quot;c7f91a357507436552e7bde26ce447632f7da421b1da637c281fb3e653efb78c&quot;,
+      &quot;prompt_sha256&quot;: &quot;1c541bb00c9d4697da89b6462e8d0938234bd23d9b865470880413dd345ea8df&quot;,
+      &quot;provider&quot;: &quot;local&quot;,
+      &quot;seed&quot;: 42,
+      &quot;temperature&quot;: 0,
+      &quot;test_model_injected&quot;: false,
+      &quot;tool_calls&quot;: 9,
+      &quot;verification_threshold&quot;: 70,
+      &quot;wall_seconds&quot;: 80.525
+    },
+    &quot;remediation&quot;: {
+      &quot;errors&quot;: [],
+      &quot;external_services&quot;: [],
+      &quot;inference&quot;: [
+        {
+          &quot;call&quot;: 1,
+          &quot;context_window&quot;: 4096,
+          &quot;input_tokens&quot;: 338,
+          &quot;output_tokens&quot;: 43,
+          &quot;seconds&quot;: 12.386,
+          &quot;stage&quot;: &quot;remediation&quot;,
+          &quot;valid_json&quot;: true
+        }
+      ],
+      &quot;input_tokens&quot;: 338,
+      &quot;mode&quot;: &quot;llm_remediation&quot;,
+      &quot;model_calls&quot;: 1,
+      &quot;model_requested&quot;: &quot;qwen2.5:7b&quot;,
+      &quot;model_returned&quot;: [
+        &quot;qwen2.5:7b&quot;
+      ],
+      &quot;output_tokens&quot;: 43,
+      &quot;package_versions&quot;: {
+        &quot;langchain-core&quot;: &quot;1.9.6&quot;,
+        &quot;langchain-openai&quot;: &quot;1.8.11&quot;,
+        &quot;langgraph&quot;: &quot;1.3.5&quot;
+      },
+      &quot;playbook_sha256&quot;: &quot;eda907a1e5100c7b09066f04f0dc51946f276cf2e9394168408c94a8d482e6a4&quot;,
+      &quot;prompt_sha256&quot;: &quot;0904d74ce6118e7338dc85d4dbbe6513563d3df3cff04427aac6bb53e64abb1d&quot;,
+      &quot;provider&quot;: &quot;local&quot;,
+      &quot;seed&quot;: 42,
+      &quot;temperature&quot;: 0,
+      &quot;test_model_injected&quot;: false,
+      &quot;tool_calls&quot;: 3,
+      &quot;wall_seconds&quot;: 13.386
+    }
+  }
+}</pre></details><details><summary>Complete activity trace</summary><pre>[
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-alerts-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_alerts&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-config-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_config&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-run-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_run&quot;
+  },
+  {
+    &quot;event&quot;: &quot;graph_node&quot;,
+    &quot;node&quot;: &quot;Investigator&quot;,
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-logs-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_logs&quot;
+  },
+  {
+    &quot;event&quot;: &quot;agent_tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-logs-001&quot;,
+      &quot;E-run-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;query_logs&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-metrics-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_metrics&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [],
+    &quot;status&quot;: &quot;missing&quot;,
+    &quot;tool&quot;: &quot;read_manifest&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [],
+    &quot;status&quot;: &quot;missing&quot;,
+    &quot;tool&quot;: &quot;read_source&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-report-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_report&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-observations-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_observations&quot;
+  },
+  {
+    &quot;event&quot;: &quot;agent_tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-metrics-001&quot;,
+      &quot;E-report-001&quot;,
+      &quot;E-observations-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;get_metrics&quot;
+  },
+  {
+    &quot;event&quot;: &quot;graph_node&quot;,
+    &quot;node&quot;: &quot;Diagnostician&quot;,
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;bindings&quot;: [
+      {
+        &quot;id&quot;: &quot;H1&quot;,
+        &quot;status&quot;: null,
+        &quot;test&quot;: &quot;check_0&quot;
+      },
+      {
+        &quot;id&quot;: &quot;H2&quot;,
+        &quot;status&quot;: null,
+        &quot;test&quot;: &quot;healthy&quot;
+      }
+    ],
+    &quot;component&quot;: null,
+    &quot;event&quot;: &quot;comparison_review&quot;,
+    &quot;round&quot;: 1,
+    &quot;selection&quot;: null,
+    &quot;stage&quot;: &quot;diagnostician&quot;
+  },
+  {
+    &quot;event&quot;: &quot;hypothesis_generated&quot;,
+    &quot;hypotheses&quot;: [
+      {
+        &quot;evidence_ids&quot;: [
+          &quot;E-observations-001&quot;,
+          &quot;E-logs-001&quot;,
+          &quot;E-run-001&quot;,
+          &quot;E-config-001&quot;
+        ],
+        &quot;hypothesis&quot;: &quot;shutter failed because required earlier tasks were unfinished&quot;,
+        &quot;id&quot;: &quot;H1&quot;,
+        &quot;status&quot;: &quot;open&quot;
+      },
+      {
+        &quot;evidence_ids&quot;: [
+          &quot;E-run-001&quot;
+        ],
+        &quot;hypothesis&quot;: &quot;All tasks completed successfully&quot;,
+        &quot;id&quot;: &quot;H2&quot;,
+        &quot;status&quot;: &quot;open&quot;
+      }
+    ],
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;event&quot;: &quot;graph_node&quot;,
+    &quot;node&quot;: &quot;Verifier&quot;,
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;bindings&quot;: [
+      {
+        &quot;id&quot;: &quot;H1&quot;,
+        &quot;status&quot;: &quot;supported&quot;,
+        &quot;test&quot;: &quot;check_0&quot;
+      },
+      {
+        &quot;id&quot;: &quot;H2&quot;,
+        &quot;status&quot;: &quot;weakened&quot;,
+        &quot;test&quot;: &quot;healthy&quot;
+      }
+    ],
+    &quot;component&quot;: &quot;shutter&quot;,
+    &quot;event&quot;: &quot;comparison_review&quot;,
+    &quot;round&quot;: 1,
+    &quot;selection&quot;: &quot;H1&quot;,
+    &quot;stage&quot;: &quot;verifier&quot;
+  },
+  {
+    &quot;assessments&quot;: [
+      {
+        &quot;evidence_ids&quot;: [
+          &quot;E-observations-001&quot;,
+          &quot;E-logs-001&quot;,
+          &quot;E-run-001&quot;,
+          &quot;E-config-001&quot;
+        ],
+        &quot;hypothesis&quot;: &quot;shutter failed because required earlier tasks were unfinished&quot;,
+        &quot;id&quot;: &quot;H1&quot;,
+        &quot;reason&quot;: &quot;shutter failed because required earlier tasks were unfinished&quot;,
+        &quot;status&quot;: &quot;supported&quot;,
+        &quot;support&quot;: &quot;observed&quot;
+      },
+      {
+        &quot;evidence_ids&quot;: [
+          &quot;E-run-001&quot;
+        ],
+        &quot;hypothesis&quot;: &quot;All tasks completed successfully&quot;,
+        &quot;id&quot;: &quot;H2&quot;,
+        &quot;reason&quot;: &quot;The execution history records a failed task.&quot;,
+        &quot;status&quot;: &quot;weakened&quot;
+      }
+    ],
+    &quot;checked_selection&quot;: &quot;H1&quot;,
+    &quot;confidence_score&quot;: 75,
+    &quot;event&quot;: &quot;hypothesis_review&quot;,
+    &quot;gaps&quot;: [],
+    &quot;model_decision&quot;: &quot;real_incident&quot;,
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;decision&quot;: &quot;stop&quot;,
+    &quot;event&quot;: &quot;graph_route&quot;,
+    &quot;round&quot;: 1,
+    &quot;threshold&quot;: 70
+  },
+  {
+    &quot;stage&quot;: &quot;remediation_planning&quot;
+  },
+  {
+    &quot;evidence_ids&quot;: [],
+    &quot;stage&quot;: &quot;change_inspection&quot;,
+    &quot;status&quot;: &quot;No additional change metadata available&quot;
+  },
+  {
+    &quot;evidence_ids&quot;: [],
+    &quot;stage&quot;: &quot;target_inspection&quot;,
+    &quot;status&quot;: &quot;Target snapshot not supplied&quot;
+  },
+  {
+    &quot;evidence_ids&quot;: [],
+    &quot;stage&quot;: &quot;contract_inspection&quot;,
+    &quot;status&quot;: &quot;No scoped target available&quot;
+  },
+  {
+    &quot;stage&quot;: &quot;remediation_generation&quot;
+  },
+  {
+    &quot;candidates&quot;: 0,
+    &quot;mode&quot;: &quot;not_run&quot;,
+    &quot;stage&quot;: &quot;remediation_generated&quot;
+  },
+  {
+    &quot;attempts&quot;: 0,
+    &quot;candidates&quot;: 0,
+    &quot;stage&quot;: &quot;bounded_repair_search&quot;
+  },
+  {
+    &quot;stage&quot;: &quot;remediation_verification&quot;
+  },
+  {
+    &quot;candidate&quot;: &quot;recover&quot;,
+    &quot;mode&quot;: &quot;llm_remediation&quot;,
+    &quot;stage&quot;: &quot;remediation_selected&quot;
+  },
+  {
+    &quot;stage&quot;: &quot;risk_assessment&quot;
+  },
+  {
+    &quot;stage&quot;: &quot;approval_ready&quot;
+  }
+]</pre></details></section>
+    <div class="top"><span>LEVEL 02 · APPROVAL PACKAGE</span><span>awaiting engineer review</span></div>
+    <h1>Incident investigation</h1>
+    <p>AI investigation · 7 evidence records · 9 tool calls</p>
+    <div class="cards"><div><small>Decision</small><b>real incident</b></div>
+    <div><small>Severity</small><b>medium</b></div><div><small>Confidence</small><b>medium (75/100)</b></div></div>
+    <section><h2>What went wrong</h2><p class="lead">Shutter recorded 3 completed prerequisites, expected 4.</p><p><a class="evidence-tag" href="#E-observations-001" aria-label="Reading 1">Reading</a> <a class="evidence-tag" href="#E-logs-001" aria-label="Log 1">Log</a> <a class="evidence-tag" href="#E-run-001" aria-label="Run 1">Run</a> <a class="evidence-tag" href="#E-config-001" aria-label="Configuration 1">Configuration</a></p>
+    <div class="cols"><div><small>Signal component</small><b>sky_map</b></div>
+    <div><small>First affected component</small><b>shutter</b></div>
+    <div><small>Failure domain</small><b>Data pipeline failure</b></div></div>
+    <p>Observed platform failure; critical impact or SLA breach not fully established · <a class="evidence-tag" href="#E-config-001" aria-label="Configuration 1">Configuration</a> <a class="evidence-tag" href="#E-run-001" aria-label="Run 1">Run</a> <a class="evidence-tag" href="#E-metrics-001" aria-label="Metrics 1">Metrics</a></p></section>
+    <p class="gate">Read-only investigation · no changes applied.</p><section><h2>What remains unknown</h2><ul><li>The affected file or setting is unknown.</li><li>The deployed revision is unknown.</li><li>No behavioral validation has been run.</li></ul></section><details><summary>Abnormal signals</summary><ul><li>tiles_published · observed 0 · expected 48</li></ul><p><a class="evidence-tag" href="#E-alerts-001" aria-label="Alert 1">Alert</a></p></details><details><summary>Causal chain</summary><ul><li>shutter failed because required earlier tasks were unfinished — <a class="evidence-tag" href="#E-observations-001" aria-label="Reading 1">Reading</a> <a class="evidence-tag" href="#E-logs-001" aria-label="Log 1">Log</a></li><li>shutter failed — <a class="evidence-tag" href="#E-run-001" aria-label="Run 1">Run</a></li></ul></details><details><summary>Timeline</summary><ul><li>2026-11-08T03:14:17+00:00 · shutter · Reading recorded — <a class="evidence-tag" href="#E-observations-001" aria-label="Reading 1">Reading</a></li><li>2026-11-08T03:14:20+00:00 · shutter · Failed — <a class="evidence-tag" href="#E-logs-001" aria-label="Log 1">Log</a></li><li>2026-11-08T03:14:32+00:00 · sky_map · Alert recorded — <a class="evidence-tag" href="#E-alerts-001" aria-label="Alert 1">Alert</a></li></ul></details><details><summary>Hypotheses</summary><ul><li><b>supported</b> — shutter failed because required earlier tasks were unfinished<br><a class="evidence-tag" href="#E-observations-001" aria-label="Reading 1">Reading</a> <a class="evidence-tag" href="#E-logs-001" aria-label="Log 1">Log</a> <a class="evidence-tag" href="#E-run-001" aria-label="Run 1">Run</a> <a class="evidence-tag" href="#E-config-001" aria-label="Configuration 1">Configuration</a></li><li><b>weakened</b> — All tasks completed successfully<br>The execution history records a failed task.<br><a class="evidence-tag" href="#E-run-001" aria-label="Run 1">Run</a></li></ul></details><details><summary>Dependency and potential impact</summary><p>Upstream: shutter</p><p>Potential downstream: sky_map</p><p>Potential blast radius from lineage, not a count of confirmed affected users · <a class="evidence-tag" href="#E-config-001" aria-label="Configuration 1">Configuration</a></p></details><details><summary>Evidence ledger</summary><article id="E-alerts-001"><h3>E-alerts-001 · alerts.json · record 1</h3><p class="muted">Source SHA-256: f01496fc97b18f7f374f99e400df373e4a569963ac60452349d355f69c21acaa</p><pre>{
+  &quot;alert_id&quot;: &quot;signal&quot;,
+  &quot;batch_id&quot;: &quot;sample-01&quot;,
+  &quot;component&quot;: &quot;sky_map&quot;,
+  &quot;expected&quot;: 48,
+  &quot;metric&quot;: &quot;tiles_published&quot;,
+  &quot;observed&quot;: 0,
+  &quot;timestamp&quot;: &quot;2026-11-08T03:14:32+00:00&quot;
+}</pre></article><article id="E-config-001"><h3>E-config-001 · platform.json · record 1</h3><p class="muted">Source SHA-256: aba42f119135d3bdb5297451ccb0b5a68c9950e86918ff27602462c54405ea20</p><pre>{
+  &quot;components&quot;: [
+    {
+      &quot;id&quot;: &quot;shutter&quot;
+    },
+    {
+      &quot;id&quot;: &quot;sky_map&quot;
+    }
+  ],
+  &quot;dependencies&quot;: [
+    {
+      &quot;downstream&quot;: &quot;sky_map&quot;,
+      &quot;upstream&quot;: &quot;shutter&quot;
+    }
+  ],
+  &quot;sla&quot;: {}
+}</pre></article><article id="E-run-001"><h3>E-run-001 · run.json · record 1</h3><p class="muted">Source SHA-256: 8a9b60131b3b2acfb9889ab51038c12c5c2d4b0ed4cc4a761e6a59643dc59671</p><pre>{
+  &quot;batch_id&quot;: &quot;sample-01&quot;,
+  &quot;ended_at&quot;: &quot;2026-11-08T03:14:32+00:00&quot;,
+  &quot;status&quot;: &quot;FAILED&quot;,
+  &quot;steps&quot;: [
+    {
+      &quot;component&quot;: &quot;shutter&quot;,
+      &quot;status&quot;: &quot;FAILED&quot;
+    },
+    {
+      &quot;component&quot;: &quot;sky_map&quot;,
+      &quot;status&quot;: &quot;SKIPPED&quot;
+    }
+  ]
+}</pre></article><article id="E-logs-001"><h3>E-logs-001 · logs.jsonl · record 1</h3><p class="muted">Source SHA-256: 5fdfe678ea8fd8c5b2baf4f540f1192c9eb4819f1081a7bc45d1179c2b614bd1</p><pre>{
+  &quot;batch_id&quot;: &quot;sample-01&quot;,
+  &quot;component&quot;: &quot;shutter&quot;,
+  &quot;error_type&quot;: &quot;PREREQUISITE_BLOCKED&quot;,
+  &quot;event&quot;: &quot;failed&quot;,
+  &quot;limit_value&quot;: 4,
+  &quot;measured&quot;: 3,
+  &quot;timestamp&quot;: &quot;2026-11-08T03:14:20+00:00&quot;
+}</pre></article><article id="E-metrics-001"><h3>E-metrics-001 · metrics.json · record 1</h3><p class="muted">Source SHA-256: c3a77f01d744b5d6be64b94ff578b08fec806880365bc139ed22000ea27302af</p><pre>{
+  &quot;batch_id&quot;: &quot;sample-01&quot;,
+  &quot;expected_rows&quot;: 48,
+  &quot;fresh&quot;: false,
+  &quot;report_rows&quot;: 0
+}</pre></article><article id="E-report-001"><h3>E-report-001 · report.json · record 1</h3><p class="muted">Source SHA-256: 481431e415a16cc45c2e0e06af076b5411a0bb6cd1a42b516103ec31f56fe9e6</p><pre>{
+  &quot;batch_id&quot;: &quot;sample-01&quot;,
+  &quot;row_count&quot;: 0
+}</pre></article><article id="E-observations-001"><h3>E-observations-001 · observations.json · record 1</h3><p class="muted">Source SHA-256: 734386c5ca0f0d4efdc617f94640dd42bf9fe2f8d33d5c52e83d825fe81fcd5f</p><pre>{
+  &quot;batch_id&quot;: &quot;sample-01&quot;,
+  &quot;comparison&quot;: {
+    &quot;actual&quot;: 3,
+    &quot;attribute&quot;: &quot;completed_predecessors&quot;,
+    &quot;expected&quot;: 4
+  },
+  &quot;component&quot;: &quot;shutter&quot;,
+  &quot;source_kind&quot;: &quot;scheduler&quot;,
+  &quot;timestamp&quot;: &quot;2026-11-08T03:14:17+00:00&quot;
+}</pre></article></details><details><summary>Guardrails and usage</summary><pre>{
+  &quot;guardrails&quot;: {
+    &quot;citation_validation&quot;: &quot;IDs checked against evidence shown to the verifier; typed predicates check recognized claims and competing evidence.&quot;,
+    &quot;flags&quot;: [],
+    &quot;read_only&quot;: true,
+    &quot;recommendation_applied&quot;: false
+  },
+  &quot;usage&quot;: {
+    &quot;agent_tool_calls&quot;: 2,
+    &quot;errors&quot;: [],
+    &quot;external_services&quot;: [],
+    &quot;graph_rounds&quot;: 1,
+    &quot;inference&quot;: [
+      {
+        &quot;call&quot;: 1,
+        &quot;context_window&quot;: 4096,
+        &quot;input_tokens&quot;: 819,
+        &quot;output_tokens&quot;: 57,
+        &quot;seconds&quot;: 36.888,
+        &quot;stage&quot;: &quot;diagnostician&quot;,
+        &quot;valid_json&quot;: true
+      },
+      {
+        &quot;call&quot;: 2,
+        &quot;context_window&quot;: 4096,
+        &quot;input_tokens&quot;: 901,
+        &quot;output_tokens&quot;: 195,
+        &quot;seconds&quot;: 42.394,
+        &quot;stage&quot;: &quot;verifier&quot;,
+        &quot;valid_json&quot;: true
+      }
+    ],
+    &quot;input_tokens&quot;: 1720,
+    &quot;mode&quot;: &quot;langgraph_llm&quot;,
+    &quot;model_calls&quot;: 2,
+    &quot;model_requested&quot;: &quot;qwen2.5:7b&quot;,
+    &quot;model_returned&quot;: [
+      &quot;qwen2.5:7b&quot;
+    ],
+    &quot;output_tokens&quot;: 252,
+    &quot;package_versions&quot;: {
+      &quot;langchain-core&quot;: &quot;1.9.6&quot;,
+      &quot;langchain-openai&quot;: &quot;1.8.11&quot;,
+      &quot;langgraph&quot;: &quot;1.3.5&quot;
+    },
+    &quot;playbook_sha256&quot;: &quot;c7f91a357507436552e7bde26ce447632f7da421b1da637c281fb3e653efb78c&quot;,
+    &quot;prompt_sha256&quot;: &quot;1c541bb00c9d4697da89b6462e8d0938234bd23d9b865470880413dd345ea8df&quot;,
+    &quot;provider&quot;: &quot;local&quot;,
+    &quot;seed&quot;: 42,
+    &quot;temperature&quot;: 0,
+    &quot;test_model_injected&quot;: false,
+    &quot;tool_calls&quot;: 9,
+    &quot;verification_threshold&quot;: 70,
+    &quot;wall_seconds&quot;: 80.525
+  }
+}</pre></details><details><summary>Auditable execution trace</summary><pre>[
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-alerts-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_alerts&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-config-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_config&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-run-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_run&quot;
+  },
+  {
+    &quot;event&quot;: &quot;graph_node&quot;,
+    &quot;node&quot;: &quot;Investigator&quot;,
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-logs-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_logs&quot;
+  },
+  {
+    &quot;event&quot;: &quot;agent_tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-logs-001&quot;,
+      &quot;E-run-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;query_logs&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-metrics-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_metrics&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [],
+    &quot;status&quot;: &quot;missing&quot;,
+    &quot;tool&quot;: &quot;read_manifest&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [],
+    &quot;status&quot;: &quot;missing&quot;,
+    &quot;tool&quot;: &quot;read_source&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-report-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_report&quot;
+  },
+  {
+    &quot;event&quot;: &quot;tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-observations-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;read_observations&quot;
+  },
+  {
+    &quot;event&quot;: &quot;agent_tool_call&quot;,
+    &quot;evidence_ids&quot;: [
+      &quot;E-metrics-001&quot;,
+      &quot;E-report-001&quot;,
+      &quot;E-observations-001&quot;
+    ],
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;tool&quot;: &quot;get_metrics&quot;
+  },
+  {
+    &quot;event&quot;: &quot;graph_node&quot;,
+    &quot;node&quot;: &quot;Diagnostician&quot;,
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;bindings&quot;: [
+      {
+        &quot;id&quot;: &quot;H1&quot;,
+        &quot;status&quot;: null,
+        &quot;test&quot;: &quot;check_0&quot;
+      },
+      {
+        &quot;id&quot;: &quot;H2&quot;,
+        &quot;status&quot;: null,
+        &quot;test&quot;: &quot;healthy&quot;
+      }
+    ],
+    &quot;component&quot;: null,
+    &quot;event&quot;: &quot;comparison_review&quot;,
+    &quot;round&quot;: 1,
+    &quot;selection&quot;: null,
+    &quot;stage&quot;: &quot;diagnostician&quot;
+  },
+  {
+    &quot;event&quot;: &quot;hypothesis_generated&quot;,
+    &quot;hypotheses&quot;: [
+      {
+        &quot;evidence_ids&quot;: [
+          &quot;E-observations-001&quot;,
+          &quot;E-logs-001&quot;,
+          &quot;E-run-001&quot;,
+          &quot;E-config-001&quot;
+        ],
+        &quot;hypothesis&quot;: &quot;shutter failed because required earlier tasks were unfinished&quot;,
+        &quot;id&quot;: &quot;H1&quot;,
+        &quot;status&quot;: &quot;open&quot;
+      },
+      {
+        &quot;evidence_ids&quot;: [
+          &quot;E-run-001&quot;
+        ],
+        &quot;hypothesis&quot;: &quot;All tasks completed successfully&quot;,
+        &quot;id&quot;: &quot;H2&quot;,
+        &quot;status&quot;: &quot;open&quot;
+      }
+    ],
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;event&quot;: &quot;graph_node&quot;,
+    &quot;node&quot;: &quot;Verifier&quot;,
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;bindings&quot;: [
+      {
+        &quot;id&quot;: &quot;H1&quot;,
+        &quot;status&quot;: &quot;supported&quot;,
+        &quot;test&quot;: &quot;check_0&quot;
+      },
+      {
+        &quot;id&quot;: &quot;H2&quot;,
+        &quot;status&quot;: &quot;weakened&quot;,
+        &quot;test&quot;: &quot;healthy&quot;
+      }
+    ],
+    &quot;component&quot;: &quot;shutter&quot;,
+    &quot;event&quot;: &quot;comparison_review&quot;,
+    &quot;round&quot;: 1,
+    &quot;selection&quot;: &quot;H1&quot;,
+    &quot;stage&quot;: &quot;verifier&quot;
+  },
+  {
+    &quot;assessments&quot;: [
+      {
+        &quot;evidence_ids&quot;: [
+          &quot;E-observations-001&quot;,
+          &quot;E-logs-001&quot;,
+          &quot;E-run-001&quot;,
+          &quot;E-config-001&quot;
+        ],
+        &quot;hypothesis&quot;: &quot;shutter failed because required earlier tasks were unfinished&quot;,
+        &quot;id&quot;: &quot;H1&quot;,
+        &quot;reason&quot;: &quot;shutter failed because required earlier tasks were unfinished&quot;,
+        &quot;status&quot;: &quot;supported&quot;,
+        &quot;support&quot;: &quot;observed&quot;
+      },
+      {
+        &quot;evidence_ids&quot;: [
+          &quot;E-run-001&quot;
+        ],
+        &quot;hypothesis&quot;: &quot;All tasks completed successfully&quot;,
+        &quot;id&quot;: &quot;H2&quot;,
+        &quot;reason&quot;: &quot;The execution history records a failed task.&quot;,
+        &quot;status&quot;: &quot;weakened&quot;
+      }
+    ],
+    &quot;checked_selection&quot;: &quot;H1&quot;,
+    &quot;confidence_score&quot;: 75,
+    &quot;event&quot;: &quot;hypothesis_review&quot;,
+    &quot;gaps&quot;: [],
+    &quot;model_decision&quot;: &quot;real_incident&quot;,
+    &quot;round&quot;: 1
+  },
+  {
+    &quot;decision&quot;: &quot;stop&quot;,
+    &quot;event&quot;: &quot;graph_route&quot;,
+    &quot;round&quot;: 1,
+    &quot;threshold&quot;: 70
+  }
+]</pre></details></main></body></html>

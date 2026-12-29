@@ -1,0 +1,250 @@
+[
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-alerts-001"
+    ],
+    "status": "ok",
+    "tool": "read_alerts"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-config-001"
+    ],
+    "status": "ok",
+    "tool": "read_config"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-run-001"
+    ],
+    "status": "ok",
+    "tool": "read_run"
+  },
+  {
+    "event": "graph_node",
+    "node": "Investigator",
+    "round": 1
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-logs-001"
+    ],
+    "status": "ok",
+    "tool": "read_logs"
+  },
+  {
+    "event": "agent_tool_call",
+    "evidence_ids": [
+      "E-logs-001",
+      "E-run-001"
+    ],
+    "status": "ok",
+    "tool": "query_logs"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-metrics-001"
+    ],
+    "status": "ok",
+    "tool": "read_metrics"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [],
+    "status": "missing",
+    "tool": "read_manifest"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [],
+    "status": "missing",
+    "tool": "read_source"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-report-001"
+    ],
+    "status": "ok",
+    "tool": "read_report"
+  },
+  {
+    "event": "tool_call",
+    "evidence_ids": [
+      "E-observations-001"
+    ],
+    "status": "ok",
+    "tool": "read_observations"
+  },
+  {
+    "event": "agent_tool_call",
+    "evidence_ids": [
+      "E-metrics-001",
+      "E-report-001",
+      "E-observations-001"
+    ],
+    "status": "ok",
+    "tool": "get_metrics"
+  },
+  {
+    "event": "graph_node",
+    "node": "Diagnostician",
+    "round": 1
+  },
+  {
+    "bindings": [
+      {
+        "id": "H1",
+        "status": null,
+        "test": "check_0"
+      },
+      {
+        "id": "H2",
+        "status": null,
+        "test": "healthy"
+      }
+    ],
+    "component": null,
+    "event": "comparison_review",
+    "round": 1,
+    "selection": null,
+    "stage": "diagnostician"
+  },
+  {
+    "event": "hypothesis_generated",
+    "hypotheses": [
+      {
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001"
+        ],
+        "hypothesis": "shutter failed because required earlier tasks were unfinished",
+        "id": "H1",
+        "status": "open"
+      },
+      {
+        "evidence_ids": [
+          "E-run-001"
+        ],
+        "hypothesis": "All tasks completed successfully",
+        "id": "H2",
+        "status": "open"
+      }
+    ],
+    "round": 1
+  },
+  {
+    "event": "graph_node",
+    "node": "Verifier",
+    "round": 1
+  },
+  {
+    "bindings": [
+      {
+        "id": "H1",
+        "status": "supported",
+        "test": "check_0"
+      },
+      {
+        "id": "H2",
+        "status": "weakened",
+        "test": "healthy"
+      }
+    ],
+    "component": "shutter",
+    "event": "comparison_review",
+    "round": 1,
+    "selection": "H1",
+    "stage": "verifier"
+  },
+  {
+    "assessments": [
+      {
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001"
+        ],
+        "hypothesis": "shutter failed because required earlier tasks were unfinished",
+        "id": "H1",
+        "reason": "shutter failed because required earlier tasks were unfinished",
+        "status": "supported",
+        "support": "observed"
+      },
+      {
+        "evidence_ids": [
+          "E-run-001"
+        ],
+        "hypothesis": "All tasks completed successfully",
+        "id": "H2",
+        "reason": "The execution history records a failed task.",
+        "status": "weakened"
+      }
+    ],
+    "checked_selection": "H1",
+    "confidence_score": 75,
+    "event": "hypothesis_review",
+    "gaps": [],
+    "model_decision": "real_incident",
+    "round": 1
+  },
+  {
+    "decision": "stop",
+    "event": "graph_route",
+    "round": 1,
+    "threshold": 70
+  },
+  {
+    "stage": "remediation_planning"
+  },
+  {
+    "evidence_ids": [],
+    "stage": "change_inspection",
+    "status": "No additional change metadata available"
+  },
+  {
+    "evidence_ids": [],
+    "stage": "target_inspection",
+    "status": "Target snapshot not supplied"
+  },
+  {
+    "evidence_ids": [],
+    "stage": "contract_inspection",
+    "status": "No scoped target available"
+  },
+  {
+    "stage": "remediation_generation"
+  },
+  {
+    "candidates": 0,
+    "mode": "not_run",
+    "stage": "remediation_generated"
+  },
+  {
+    "attempts": 0,
+    "candidates": 0,
+    "stage": "bounded_repair_search"
+  },
+  {
+    "stage": "remediation_verification"
+  },
+  {
+    "candidate": "recover",
+    "mode": "llm_remediation",
+    "stage": "remediation_selected"
+  },
+  {
+    "stage": "risk_assessment"
+  },
+  {
+    "stage": "approval_ready"
+  }
+]

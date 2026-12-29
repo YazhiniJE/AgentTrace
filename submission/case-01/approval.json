@@ -1,0 +1,1170 @@
+{
+  "alternatives": [
+    {
+      "action_type": "investigate",
+      "description": "Confirm the prerequisite, retry boundaries and idempotency before requesting recovery.",
+      "evidence_ids": [
+        "E-observations-001",
+        "E-logs-001",
+        "E-run-001",
+        "E-config-001"
+      ],
+      "id": "investigate",
+      "preconditions": [],
+      "proposed_diff": null,
+      "rationale": "shutter failed because required earlier tasks were unfinished",
+      "status": "proposed_not_applied",
+      "target": {
+        "component": "shutter",
+        "path": null,
+        "repository": null,
+        "revision": null
+      },
+      "verification": {
+        "behavioral_validation": "not_run",
+        "checks": [
+          {
+            "check": "Evidence references",
+            "detail": "References resolve to retrieved records",
+            "passed": true
+          }
+        ],
+        "counterfactual": null,
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001"
+        ],
+        "rollback": "No system modification is proposed. Reassess if evidence or service conditions change.",
+        "status": "insufficient_evidence",
+        "validation_plan": [
+          "Collect independent corroboration and rerun diagnosis."
+        ]
+      }
+    }
+  ],
+  "changes_applied": false,
+  "evidence": [
+    {
+      "data": {
+        "alert_id": "signal",
+        "batch_id": "sample-01",
+        "component": "sky_map",
+        "expected": 48,
+        "metric": "tiles_published",
+        "observed": 0,
+        "timestamp": "2026-11-08T03:14:32+00:00"
+      },
+      "id": "E-alerts-001",
+      "record": 1,
+      "sha256": "f01496fc97b18f7f374f99e400df373e4a569963ac60452349d355f69c21acaa",
+      "source": "alerts.json"
+    },
+    {
+      "data": {
+        "components": [
+          {
+            "id": "shutter"
+          },
+          {
+            "id": "sky_map"
+          }
+        ],
+        "dependencies": [
+          {
+            "downstream": "sky_map",
+            "upstream": "shutter"
+          }
+        ],
+        "sla": {}
+      },
+      "id": "E-config-001",
+      "record": 1,
+      "sha256": "aba42f119135d3bdb5297451ccb0b5a68c9950e86918ff27602462c54405ea20",
+      "source": "platform.json"
+    },
+    {
+      "data": {
+        "batch_id": "sample-01",
+        "ended_at": "2026-11-08T03:14:32+00:00",
+        "status": "FAILED",
+        "steps": [
+          {
+            "component": "shutter",
+            "status": "FAILED"
+          },
+          {
+            "component": "sky_map",
+            "status": "SKIPPED"
+          }
+        ]
+      },
+      "id": "E-run-001",
+      "record": 1,
+      "sha256": "8a9b60131b3b2acfb9889ab51038c12c5c2d4b0ed4cc4a761e6a59643dc59671",
+      "source": "run.json"
+    },
+    {
+      "data": {
+        "batch_id": "sample-01",
+        "component": "shutter",
+        "error_type": "PREREQUISITE_BLOCKED",
+        "event": "failed",
+        "limit_value": 4,
+        "measured": 3,
+        "timestamp": "2026-11-08T03:14:20+00:00"
+      },
+      "id": "E-logs-001",
+      "record": 1,
+      "sha256": "5fdfe678ea8fd8c5b2baf4f540f1192c9eb4819f1081a7bc45d1179c2b614bd1",
+      "source": "logs.jsonl"
+    },
+    {
+      "data": {
+        "batch_id": "sample-01",
+        "expected_rows": 48,
+        "fresh": false,
+        "report_rows": 0
+      },
+      "id": "E-metrics-001",
+      "record": 1,
+      "sha256": "c3a77f01d744b5d6be64b94ff578b08fec806880365bc139ed22000ea27302af",
+      "source": "metrics.json"
+    },
+    {
+      "data": {
+        "batch_id": "sample-01",
+        "row_count": 0
+      },
+      "id": "E-report-001",
+      "record": 1,
+      "sha256": "481431e415a16cc45c2e0e06af076b5411a0bb6cd1a42b516103ec31f56fe9e6",
+      "source": "report.json"
+    },
+    {
+      "data": {
+        "batch_id": "sample-01",
+        "comparison": {
+          "actual": 3,
+          "attribute": "completed_predecessors",
+          "expected": 4
+        },
+        "component": "shutter",
+        "source_kind": "scheduler",
+        "timestamp": "2026-11-08T03:14:17+00:00"
+      },
+      "id": "E-observations-001",
+      "record": 1,
+      "sha256": "734386c5ca0f0d4efdc617f94640dd42bf9fe2f8d33d5c52e83d825fe81fcd5f",
+      "source": "observations.json"
+    }
+  ],
+  "investigation": {
+    "conflicts": [],
+    "coverage": {
+      "available_tools": [
+        "alerts",
+        "metrics",
+        "run",
+        "config",
+        "logs",
+        "changes",
+        "report",
+        "observations",
+        "code"
+      ],
+      "retrieved_tools": [
+        "alerts",
+        "config",
+        "run",
+        "logs",
+        "metrics",
+        "manifest",
+        "source",
+        "report",
+        "observations"
+      ],
+      "unavailable_tools": [
+        "manifest",
+        "source",
+        "history"
+      ]
+    },
+    "decision": "real_incident",
+    "dependencies": {
+      "evidence_ids": [
+        "E-config-001"
+      ],
+      "note": "Potential blast radius from lineage, not a count of confirmed affected users",
+      "potential_downstream_of_first_component": [
+        "sky_map"
+      ],
+      "upstream_of_signal": [
+        "shutter"
+      ]
+    },
+    "diagnosis": {
+      "cascading_failures": [
+        {
+          "claim": "sky_map was skipped downstream of failed shutter",
+          "component": "sky_map",
+          "evidence_ids": [
+            "E-run-001",
+            "E-config-001"
+          ],
+          "support": "inferred",
+          "upstream": "shutter"
+        }
+      ],
+      "causal_chain": [
+        {
+          "claim": "shutter failed because required earlier tasks were unfinished",
+          "evidence_ids": [
+            "E-observations-001",
+            "E-logs-001"
+          ],
+          "support": "observed"
+        },
+        {
+          "claim": "shutter failed",
+          "evidence_ids": [
+            "E-run-001"
+          ],
+          "support": "observed"
+        }
+      ],
+      "competing_explanations": [],
+      "confidence": "medium",
+      "confidence_basis": "Heuristic coverage score (0–100), not a calibrated probability; independent sources, cited causal steps, valid component and competing hypothesis assessment",
+      "confidence_score": 75,
+      "contributing_factors": [],
+      "domain": "Data pipeline failure",
+      "evidence_ids": [
+        "E-observations-001",
+        "E-logs-001",
+        "E-run-001",
+        "E-config-001"
+      ],
+      "first_affected_component": "shutter",
+      "independent_faults": [],
+      "missing_evidence": [],
+      "primary_root_cause": "shutter failed because required earlier tasks were unfinished",
+      "root_support": "inferred",
+      "selected_hypothesis": "H1",
+      "tentative_cause": null,
+      "unresolved_hypotheses": [],
+      "what_went_wrong": "shutter failed because required earlier tasks were unfinished"
+    },
+    "evidence": [
+      {
+        "data": {
+          "alert_id": "signal",
+          "batch_id": "sample-01",
+          "component": "sky_map",
+          "expected": 48,
+          "metric": "tiles_published",
+          "observed": 0,
+          "timestamp": "2026-11-08T03:14:32+00:00"
+        },
+        "id": "E-alerts-001",
+        "record": 1,
+        "sha256": "f01496fc97b18f7f374f99e400df373e4a569963ac60452349d355f69c21acaa",
+        "source": "alerts.json"
+      },
+      {
+        "data": {
+          "components": [
+            {
+              "id": "shutter"
+            },
+            {
+              "id": "sky_map"
+            }
+          ],
+          "dependencies": [
+            {
+              "downstream": "sky_map",
+              "upstream": "shutter"
+            }
+          ],
+          "sla": {}
+        },
+        "id": "E-config-001",
+        "record": 1,
+        "sha256": "aba42f119135d3bdb5297451ccb0b5a68c9950e86918ff27602462c54405ea20",
+        "source": "platform.json"
+      },
+      {
+        "data": {
+          "batch_id": "sample-01",
+          "ended_at": "2026-11-08T03:14:32+00:00",
+          "status": "FAILED",
+          "steps": [
+            {
+              "component": "shutter",
+              "status": "FAILED"
+            },
+            {
+              "component": "sky_map",
+              "status": "SKIPPED"
+            }
+          ]
+        },
+        "id": "E-run-001",
+        "record": 1,
+        "sha256": "8a9b60131b3b2acfb9889ab51038c12c5c2d4b0ed4cc4a761e6a59643dc59671",
+        "source": "run.json"
+      },
+      {
+        "data": {
+          "batch_id": "sample-01",
+          "component": "shutter",
+          "error_type": "PREREQUISITE_BLOCKED",
+          "event": "failed",
+          "limit_value": 4,
+          "measured": 3,
+          "timestamp": "2026-11-08T03:14:20+00:00"
+        },
+        "id": "E-logs-001",
+        "record": 1,
+        "sha256": "5fdfe678ea8fd8c5b2baf4f540f1192c9eb4819f1081a7bc45d1179c2b614bd1",
+        "source": "logs.jsonl"
+      },
+      {
+        "data": {
+          "batch_id": "sample-01",
+          "expected_rows": 48,
+          "fresh": false,
+          "report_rows": 0
+        },
+        "id": "E-metrics-001",
+        "record": 1,
+        "sha256": "c3a77f01d744b5d6be64b94ff578b08fec806880365bc139ed22000ea27302af",
+        "source": "metrics.json"
+      },
+      {
+        "data": {
+          "batch_id": "sample-01",
+          "row_count": 0
+        },
+        "id": "E-report-001",
+        "record": 1,
+        "sha256": "481431e415a16cc45c2e0e06af076b5411a0bb6cd1a42b516103ec31f56fe9e6",
+        "source": "report.json"
+      },
+      {
+        "data": {
+          "batch_id": "sample-01",
+          "comparison": {
+            "actual": 3,
+            "attribute": "completed_predecessors",
+            "expected": 4
+          },
+          "component": "shutter",
+          "source_kind": "scheduler",
+          "timestamp": "2026-11-08T03:14:17+00:00"
+        },
+        "id": "E-observations-001",
+        "record": 1,
+        "sha256": "734386c5ca0f0d4efdc617f94640dd42bf9fe2f8d33d5c52e83d825fe81fcd5f",
+        "source": "observations.json"
+      }
+    ],
+    "guardrails": {
+      "citation_validation": "IDs checked against evidence shown to the verifier; typed predicates check recognized claims and competing evidence.",
+      "flags": [],
+      "read_only": true,
+      "recommendation_applied": false
+    },
+    "hypotheses": [
+      {
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001"
+        ],
+        "hypothesis": "shutter failed because required earlier tasks were unfinished",
+        "id": "H1",
+        "reason": "shutter failed because required earlier tasks were unfinished",
+        "status": "supported",
+        "support": "observed"
+      },
+      {
+        "evidence_ids": [
+          "E-run-001"
+        ],
+        "hypothesis": "All tasks completed successfully",
+        "id": "H2",
+        "reason": "The execution history records a failed task.",
+        "status": "weakened"
+      }
+    ],
+    "incident": {
+      "affected_component": "sky_map",
+      "evidence_ids": [
+        "E-alerts-001"
+      ],
+      "signals": [
+        {
+          "alert_id": "signal",
+          "batch_id": "sample-01",
+          "component": "sky_map",
+          "expected": 48,
+          "metric": "tiles_published",
+          "observed": 0,
+          "timestamp": "2026-11-08T03:14:32+00:00"
+        }
+      ]
+    },
+    "level": "01",
+    "model_classification": "real_incident",
+    "observed_impact": {
+      "evidence_ids": [
+        "E-run-001"
+      ],
+      "failed": [
+        "shutter"
+      ],
+      "skipped": [
+        "sky_map"
+      ]
+    },
+    "review": {
+      "changes_applied": false,
+      "status": "awaiting_engineer_review"
+    },
+    "schema_version": 1,
+    "severity": "medium",
+    "severity_justification": {
+      "claim": "Observed platform failure; critical impact or SLA breach not fully established",
+      "evidence_ids": [
+        "E-config-001",
+        "E-run-001",
+        "E-metrics-001"
+      ]
+    },
+    "timeline": [
+      {
+        "component": "shutter",
+        "event": "observations.json",
+        "evidence_ids": [
+          "E-observations-001"
+        ],
+        "timestamp": "2026-11-08T03:14:17+00:00"
+      },
+      {
+        "component": "shutter",
+        "event": "failed",
+        "evidence_ids": [
+          "E-logs-001"
+        ],
+        "timestamp": "2026-11-08T03:14:20+00:00"
+      },
+      {
+        "component": "sky_map",
+        "event": "alerts.json",
+        "evidence_ids": [
+          "E-alerts-001"
+        ],
+        "timestamp": "2026-11-08T03:14:32+00:00"
+      }
+    ],
+    "trace": [
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-alerts-001"
+        ],
+        "status": "ok",
+        "tool": "read_alerts"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-config-001"
+        ],
+        "status": "ok",
+        "tool": "read_config"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-run-001"
+        ],
+        "status": "ok",
+        "tool": "read_run"
+      },
+      {
+        "event": "graph_node",
+        "node": "Investigator",
+        "round": 1
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-logs-001"
+        ],
+        "status": "ok",
+        "tool": "read_logs"
+      },
+      {
+        "event": "agent_tool_call",
+        "evidence_ids": [
+          "E-logs-001",
+          "E-run-001"
+        ],
+        "status": "ok",
+        "tool": "query_logs"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-metrics-001"
+        ],
+        "status": "ok",
+        "tool": "read_metrics"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [],
+        "status": "missing",
+        "tool": "read_manifest"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [],
+        "status": "missing",
+        "tool": "read_source"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-report-001"
+        ],
+        "status": "ok",
+        "tool": "read_report"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-observations-001"
+        ],
+        "status": "ok",
+        "tool": "read_observations"
+      },
+      {
+        "event": "agent_tool_call",
+        "evidence_ids": [
+          "E-metrics-001",
+          "E-report-001",
+          "E-observations-001"
+        ],
+        "status": "ok",
+        "tool": "get_metrics"
+      },
+      {
+        "event": "graph_node",
+        "node": "Diagnostician",
+        "round": 1
+      },
+      {
+        "bindings": [
+          {
+            "id": "H1",
+            "status": null,
+            "test": "check_0"
+          },
+          {
+            "id": "H2",
+            "status": null,
+            "test": "healthy"
+          }
+        ],
+        "component": null,
+        "event": "comparison_review",
+        "round": 1,
+        "selection": null,
+        "stage": "diagnostician"
+      },
+      {
+        "event": "hypothesis_generated",
+        "hypotheses": [
+          {
+            "evidence_ids": [
+              "E-observations-001",
+              "E-logs-001",
+              "E-run-001",
+              "E-config-001"
+            ],
+            "hypothesis": "shutter failed because required earlier tasks were unfinished",
+            "id": "H1",
+            "status": "open"
+          },
+          {
+            "evidence_ids": [
+              "E-run-001"
+            ],
+            "hypothesis": "All tasks completed successfully",
+            "id": "H2",
+            "status": "open"
+          }
+        ],
+        "round": 1
+      },
+      {
+        "event": "graph_node",
+        "node": "Verifier",
+        "round": 1
+      },
+      {
+        "bindings": [
+          {
+            "id": "H1",
+            "status": "supported",
+            "test": "check_0"
+          },
+          {
+            "id": "H2",
+            "status": "weakened",
+            "test": "healthy"
+          }
+        ],
+        "component": "shutter",
+        "event": "comparison_review",
+        "round": 1,
+        "selection": "H1",
+        "stage": "verifier"
+      },
+      {
+        "assessments": [
+          {
+            "evidence_ids": [
+              "E-observations-001",
+              "E-logs-001",
+              "E-run-001",
+              "E-config-001"
+            ],
+            "hypothesis": "shutter failed because required earlier tasks were unfinished",
+            "id": "H1",
+            "reason": "shutter failed because required earlier tasks were unfinished",
+            "status": "supported",
+            "support": "observed"
+          },
+          {
+            "evidence_ids": [
+              "E-run-001"
+            ],
+            "hypothesis": "All tasks completed successfully",
+            "id": "H2",
+            "reason": "The execution history records a failed task.",
+            "status": "weakened"
+          }
+        ],
+        "checked_selection": "H1",
+        "confidence_score": 75,
+        "event": "hypothesis_review",
+        "gaps": [],
+        "model_decision": "real_incident",
+        "round": 1
+      },
+      {
+        "decision": "stop",
+        "event": "graph_route",
+        "round": 1,
+        "threshold": 70
+      }
+    ],
+    "usage": {
+      "agent_tool_calls": 2,
+      "errors": [],
+      "external_services": [],
+      "graph_rounds": 1,
+      "inference": [
+        {
+          "call": 1,
+          "context_window": 4096,
+          "input_tokens": 819,
+          "output_tokens": 57,
+          "seconds": 36.888,
+          "stage": "diagnostician",
+          "valid_json": true
+        },
+        {
+          "call": 2,
+          "context_window": 4096,
+          "input_tokens": 901,
+          "output_tokens": 195,
+          "seconds": 42.394,
+          "stage": "verifier",
+          "valid_json": true
+        }
+      ],
+      "input_tokens": 1720,
+      "mode": "langgraph_llm",
+      "model_calls": 2,
+      "model_requested": "qwen2.5:7b",
+      "model_returned": [
+        "qwen2.5:7b"
+      ],
+      "output_tokens": 252,
+      "package_versions": {
+        "langchain-core": "1.9.6",
+        "langchain-openai": "1.8.11",
+        "langgraph": "1.3.5"
+      },
+      "playbook_sha256": "c7f91a357507436552e7bde26ce447632f7da421b1da637c281fb3e653efb78c",
+      "prompt_sha256": "1c541bb00c9d4697da89b6462e8d0938234bd23d9b865470880413dd345ea8df",
+      "provider": "local",
+      "seed": 42,
+      "temperature": 0,
+      "test_model_injected": false,
+      "tool_calls": 9,
+      "verification_threshold": 70,
+      "wall_seconds": 80.525
+    }
+  },
+  "level": "02",
+  "recommendation": {
+    "action_type": "advisory_recovery",
+    "description": "Restore the failed prerequisite and verify the dependency is complete before a controlled retry.",
+    "evidence_ids": [
+      "E-observations-001",
+      "E-logs-001",
+      "E-run-001",
+      "E-config-001"
+    ],
+    "id": "recover",
+    "preconditions": [
+      "Confirm ownership and current target state before any engineer action."
+    ],
+    "proposed_diff": null,
+    "rationale": "shutter failed because required earlier tasks were unfinished",
+    "status": "proposed_not_applied",
+    "target": {
+      "component": "shutter",
+      "path": null,
+      "repository": null,
+      "revision": null
+    }
+  },
+  "risk": {
+    "basis": "Qualitative assessment of advised action, incident severity and recorded dependency scope; business cost is unknown unless evidenced.",
+    "evidence_ids": [
+      "E-run-001",
+      "E-config-001",
+      "E-observations-001",
+      "E-logs-001"
+    ],
+    "factors": {
+      "behavioral_validation": "not_run",
+      "business_cost_estimate": null,
+      "downtime_estimate": null,
+      "incident_severity": "medium",
+      "observed_failed_count": 1,
+      "observed_skipped_count": 1,
+      "potential_downstream_count": 1,
+      "recorded_sla": null,
+      "signal_discrepancies": [
+        {
+          "component": "sky_map",
+          "expected": 48,
+          "metric": "tiles_published",
+          "observed": 0
+        }
+      ]
+    },
+    "level": "high",
+    "observed_components": [
+      "shutter",
+      "sky_map"
+    ],
+    "potential_downstream": [
+      "sky_map"
+    ],
+    "risks": [
+      "Recovery or reprocessing may interrupt downstream work or produce duplicate/inconsistent output.",
+      "The proposed change requires resource-owner review and independent validation before any external action.",
+      "The exact file or setting is unknown; the engineer must confirm the target and rollback procedure.",
+      "Verify prerequisite completion and idempotent retry boundaries before reprocessing."
+    ]
+  },
+  "schema_version": 2,
+  "selection_reason": "Local model selected an independently checked candidate",
+  "status": "proposed",
+  "trace": [
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-alerts-001"
+      ],
+      "status": "ok",
+      "tool": "read_alerts"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-config-001"
+      ],
+      "status": "ok",
+      "tool": "read_config"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-run-001"
+      ],
+      "status": "ok",
+      "tool": "read_run"
+    },
+    {
+      "event": "graph_node",
+      "node": "Investigator",
+      "round": 1
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-logs-001"
+      ],
+      "status": "ok",
+      "tool": "read_logs"
+    },
+    {
+      "event": "agent_tool_call",
+      "evidence_ids": [
+        "E-logs-001",
+        "E-run-001"
+      ],
+      "status": "ok",
+      "tool": "query_logs"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-metrics-001"
+      ],
+      "status": "ok",
+      "tool": "read_metrics"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [],
+      "status": "missing",
+      "tool": "read_manifest"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [],
+      "status": "missing",
+      "tool": "read_source"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-report-001"
+      ],
+      "status": "ok",
+      "tool": "read_report"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-observations-001"
+      ],
+      "status": "ok",
+      "tool": "read_observations"
+    },
+    {
+      "event": "agent_tool_call",
+      "evidence_ids": [
+        "E-metrics-001",
+        "E-report-001",
+        "E-observations-001"
+      ],
+      "status": "ok",
+      "tool": "get_metrics"
+    },
+    {
+      "event": "graph_node",
+      "node": "Diagnostician",
+      "round": 1
+    },
+    {
+      "bindings": [
+        {
+          "id": "H1",
+          "status": null,
+          "test": "check_0"
+        },
+        {
+          "id": "H2",
+          "status": null,
+          "test": "healthy"
+        }
+      ],
+      "component": null,
+      "event": "comparison_review",
+      "round": 1,
+      "selection": null,
+      "stage": "diagnostician"
+    },
+    {
+      "event": "hypothesis_generated",
+      "hypotheses": [
+        {
+          "evidence_ids": [
+            "E-observations-001",
+            "E-logs-001",
+            "E-run-001",
+            "E-config-001"
+          ],
+          "hypothesis": "shutter failed because required earlier tasks were unfinished",
+          "id": "H1",
+          "status": "open"
+        },
+        {
+          "evidence_ids": [
+            "E-run-001"
+          ],
+          "hypothesis": "All tasks completed successfully",
+          "id": "H2",
+          "status": "open"
+        }
+      ],
+      "round": 1
+    },
+    {
+      "event": "graph_node",
+      "node": "Verifier",
+      "round": 1
+    },
+    {
+      "bindings": [
+        {
+          "id": "H1",
+          "status": "supported",
+          "test": "check_0"
+        },
+        {
+          "id": "H2",
+          "status": "weakened",
+          "test": "healthy"
+        }
+      ],
+      "component": "shutter",
+      "event": "comparison_review",
+      "round": 1,
+      "selection": "H1",
+      "stage": "verifier"
+    },
+    {
+      "assessments": [
+        {
+          "evidence_ids": [
+            "E-observations-001",
+            "E-logs-001",
+            "E-run-001",
+            "E-config-001"
+          ],
+          "hypothesis": "shutter failed because required earlier tasks were unfinished",
+          "id": "H1",
+          "reason": "shutter failed because required earlier tasks were unfinished",
+          "status": "supported",
+          "support": "observed"
+        },
+        {
+          "evidence_ids": [
+            "E-run-001"
+          ],
+          "hypothesis": "All tasks completed successfully",
+          "id": "H2",
+          "reason": "The execution history records a failed task.",
+          "status": "weakened"
+        }
+      ],
+      "checked_selection": "H1",
+      "confidence_score": 75,
+      "event": "hypothesis_review",
+      "gaps": [],
+      "model_decision": "real_incident",
+      "round": 1
+    },
+    {
+      "decision": "stop",
+      "event": "graph_route",
+      "round": 1,
+      "threshold": 70
+    },
+    {
+      "stage": "remediation_planning"
+    },
+    {
+      "evidence_ids": [],
+      "stage": "change_inspection",
+      "status": "No additional change metadata available"
+    },
+    {
+      "evidence_ids": [],
+      "stage": "target_inspection",
+      "status": "Target snapshot not supplied"
+    },
+    {
+      "evidence_ids": [],
+      "stage": "contract_inspection",
+      "status": "No scoped target available"
+    },
+    {
+      "stage": "remediation_generation"
+    },
+    {
+      "candidates": 0,
+      "mode": "not_run",
+      "stage": "remediation_generated"
+    },
+    {
+      "attempts": 0,
+      "candidates": 0,
+      "stage": "bounded_repair_search"
+    },
+    {
+      "stage": "remediation_verification"
+    },
+    {
+      "candidate": "recover",
+      "mode": "llm_remediation",
+      "stage": "remediation_selected"
+    },
+    {
+      "stage": "risk_assessment"
+    },
+    {
+      "stage": "approval_ready"
+    }
+  ],
+  "usage": {
+    "investigation": {
+      "agent_tool_calls": 2,
+      "errors": [],
+      "external_services": [],
+      "graph_rounds": 1,
+      "inference": [
+        {
+          "call": 1,
+          "context_window": 4096,
+          "input_tokens": 819,
+          "output_tokens": 57,
+          "seconds": 36.888,
+          "stage": "diagnostician",
+          "valid_json": true
+        },
+        {
+          "call": 2,
+          "context_window": 4096,
+          "input_tokens": 901,
+          "output_tokens": 195,
+          "seconds": 42.394,
+          "stage": "verifier",
+          "valid_json": true
+        }
+      ],
+      "input_tokens": 1720,
+      "mode": "langgraph_llm",
+      "model_calls": 2,
+      "model_requested": "qwen2.5:7b",
+      "model_returned": [
+        "qwen2.5:7b"
+      ],
+      "output_tokens": 252,
+      "package_versions": {
+        "langchain-core": "1.9.6",
+        "langchain-openai": "1.8.11",
+        "langgraph": "1.3.5"
+      },
+      "playbook_sha256": "c7f91a357507436552e7bde26ce447632f7da421b1da637c281fb3e653efb78c",
+      "prompt_sha256": "1c541bb00c9d4697da89b6462e8d0938234bd23d9b865470880413dd345ea8df",
+      "provider": "local",
+      "seed": 42,
+      "temperature": 0,
+      "test_model_injected": false,
+      "tool_calls": 9,
+      "verification_threshold": 70,
+      "wall_seconds": 80.525
+    },
+    "remediation": {
+      "errors": [],
+      "external_services": [],
+      "inference": [
+        {
+          "call": 1,
+          "context_window": 4096,
+          "input_tokens": 338,
+          "output_tokens": 43,
+          "seconds": 12.386,
+          "stage": "remediation",
+          "valid_json": true
+        }
+      ],
+      "input_tokens": 338,
+      "mode": "llm_remediation",
+      "model_calls": 1,
+      "model_requested": "qwen2.5:7b",
+      "model_returned": [
+        "qwen2.5:7b"
+      ],
+      "output_tokens": 43,
+      "package_versions": {
+        "langchain-core": "1.9.6",
+        "langchain-openai": "1.8.11",
+        "langgraph": "1.3.5"
+      },
+      "playbook_sha256": "eda907a1e5100c7b09066f04f0dc51946f276cf2e9394168408c94a8d482e6a4",
+      "prompt_sha256": "0904d74ce6118e7338dc85d4dbbe6513563d3df3cff04427aac6bb53e64abb1d",
+      "provider": "local",
+      "seed": 42,
+      "temperature": 0,
+      "test_model_injected": false,
+      "tool_calls": 3,
+      "wall_seconds": 13.386
+    }
+  },
+  "verification": {
+    "behavioral_validation": "not_run",
+    "checks": [
+      {
+        "check": "Evidence references",
+        "detail": "References resolve to retrieved records",
+        "passed": true
+      },
+      {
+        "check": "Cause and target",
+        "detail": "Requires an established unique cause and consistent target",
+        "passed": true
+      }
+    ],
+    "counterfactual": null,
+    "evidence_ids": [
+      "E-observations-001",
+      "E-logs-001",
+      "E-run-001",
+      "E-config-001"
+    ],
+    "rollback": "Capture the current settings and state before action. The resource owner must define a reversible procedure and a safe retry boundary; exact rollback steps require the target configuration.",
+    "status": "supported_advice",
+    "validation_plan": [
+      "Confirm the next execution completes successfully and the original alert clears.",
+      "Compare tiles_published on sky_map with its recorded expectation (48).",
+      "Confirm completed_predecessors returns from observed 3 to the recorded expectation 4 on shutter.",
+      "Reconcile source and published output, checking for loss, duplicates and downstream regressions."
+    ]
+  },
+  "approval": {
+    "id": "c702f0b482d848d4a19d69c98602735b",
+    "revision": 1,
+    "digest": "c42785fd1dd82134aaef39d5afa07edb8b59879f04d911929b16dc7d65d1c729",
+    "status": "pending",
+    "created_at": "2026-12-29T18:00:17.372931+00:00",
+    "history": []
+  }
+}

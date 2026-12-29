@@ -1,0 +1,2084 @@
+{
+  "alternatives": [
+    {
+      "action_type": "advisory_recovery",
+      "description": "Correct the transformation to satisfy the recorded data contract, using a known-good query or a reviewed minimal change.",
+      "evidence_ids": [
+        "E-observations-001",
+        "E-logs-001",
+        "E-run-001",
+        "E-config-001"
+      ],
+      "id": "recover",
+      "preconditions": [
+        "Confirm ownership and current target state before any engineer action."
+      ],
+      "proposed_diff": null,
+      "rationale": "stock_query failed because the filter returned the wrong number of rows",
+      "status": "proposed_not_applied",
+      "target": {
+        "component": "stock_query",
+        "path": null,
+        "repository": null,
+        "revision": null
+      },
+      "verification": {
+        "behavioral_validation": "not_run",
+        "checks": [
+          {
+            "check": "Evidence references",
+            "detail": "References resolve to retrieved records",
+            "passed": true
+          },
+          {
+            "check": "Cause and target",
+            "detail": "Requires an established unique cause and consistent target",
+            "passed": true
+          }
+        ],
+        "counterfactual": null,
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001"
+        ],
+        "rollback": "Capture the current settings and state before action. The resource owner must define a reversible procedure and a safe retry boundary; exact rollback steps require the target configuration.",
+        "status": "supported_advice",
+        "validation_plan": [
+          "Confirm the next execution completes successfully and the original alert clears.",
+          "Compare published_rows on availability_report with its recorded expectation (3).",
+          "Confirm filtered_rows returns from observed 1 to the recorded expectation 3 on stock_query.",
+          "Reconcile source and published output, checking for loss, duplicates and downstream regressions."
+        ]
+      }
+    },
+    {
+      "action_type": "investigate",
+      "description": "Inspect the query and input cardinality and compare with a successful execution.",
+      "evidence_ids": [
+        "E-observations-001",
+        "E-logs-001",
+        "E-run-001",
+        "E-config-001"
+      ],
+      "id": "investigate",
+      "preconditions": [],
+      "proposed_diff": null,
+      "rationale": "stock_query failed because the filter returned the wrong number of rows",
+      "status": "proposed_not_applied",
+      "target": {
+        "component": "stock_query",
+        "path": null,
+        "repository": null,
+        "revision": null
+      },
+      "verification": {
+        "behavioral_validation": "not_run",
+        "checks": [
+          {
+            "check": "Evidence references",
+            "detail": "References resolve to retrieved records",
+            "passed": true
+          }
+        ],
+        "counterfactual": null,
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001"
+        ],
+        "rollback": "No system modification is proposed. Reassess if evidence or service conditions change.",
+        "status": "insufficient_evidence",
+        "validation_plan": [
+          "Collect independent corroboration and rerun diagnosis."
+        ]
+      }
+    },
+    {
+      "action_type": "proposed_patch",
+      "contract_id": "E-validation-001",
+      "description": "Review a newly generated minimal source correction.",
+      "evidence_ids": [
+        "E-observations-001",
+        "E-logs-001",
+        "E-run-001",
+        "E-config-001",
+        "E-remediation-001",
+        "E-validation-001"
+      ],
+      "id": "generated-1",
+      "origin": "model_generated",
+      "preconditions": [
+        "Confirm the captured target and revision before any engineer action."
+      ],
+      "proposed_diff": "--- a/queries/availability.sql\n+++ b/queries/availability.sql\n@@ -1 +1 @@\n-SELECT sku FROM inventory WHERE quantity > 4 ORDER BY sku\n+SELECT sku FROM inventory WHERE quantity > 5 ORDER BY sku\n\\ No newline at end of file\n",
+      "rationale": "The current query filters rows where quantity is greater than 4, which does not match the expected output. Adjusting the condition to quantity > 5 should produce the correct results based on the provided example.",
+      "replacement": "SELECT sku FROM inventory WHERE quantity > 5 ORDER BY sku",
+      "snapshot_id": "E-remediation-001",
+      "status": "proposed_not_applied",
+      "target": {
+        "component": "stock_query",
+        "path": "queries/availability.sql",
+        "repository": "synthetic/stockflow",
+        "revision": "rev9"
+      },
+      "verification": {
+        "behavioral_validation": "failed",
+        "checks": [
+          {
+            "check": "Evidence references",
+            "detail": "References resolve to retrieved records",
+            "passed": true
+          },
+          {
+            "check": "Cause and target",
+            "detail": "Requires an established unique cause and consistent target",
+            "passed": true
+          },
+          {
+            "check": "Captured target and revision",
+            "detail": "Target is bound to the supplied snapshot and affected execution",
+            "passed": true
+          },
+          {
+            "check": "Source safety",
+            "detail": "Bounded sanitized proposal",
+            "passed": true
+          },
+          {
+            "check": "Static parse",
+            "detail": "Proposed snapshot parsed successfully; behavior has not been executed",
+            "passed": true
+          },
+          {
+            "check": "Bounded diff",
+            "detail": "At most 12 added or removed lines; generated JSON changes exactly one existing key",
+            "passed": true
+          },
+          {
+            "check": "Isolated counterfactual",
+            "detail": "Current behavior must fail and the candidate must pass every acceptance case without regression",
+            "passed": false
+          },
+          {
+            "check": "Independent contract linkage",
+            "detail": "Generated changes require an independently retrieved contract",
+            "passed": true
+          }
+        ],
+        "counterfactual": {
+          "baseline": [
+            {
+              "actual": [
+                [
+                  4
+                ]
+              ],
+              "case": 1,
+              "expected": [
+                [
+                  2
+                ],
+                [
+                  3
+                ],
+                [
+                  4
+                ]
+              ],
+              "passed": false
+            },
+            {
+              "actual": [
+                [
+                  12
+                ]
+              ],
+              "case": 2,
+              "expected": [
+                [
+                  11
+                ],
+                [
+                  12
+                ]
+              ],
+              "passed": false
+            },
+            {
+              "actual": [
+                [
+                  22
+                ],
+                [
+                  23
+                ]
+              ],
+              "case": 3,
+              "expected": [
+                [
+                  22
+                ],
+                [
+                  23
+                ]
+              ],
+              "passed": true
+            }
+          ],
+          "baseline_passed": 1,
+          "candidate": [
+            {
+              "actual": [
+                [
+                  4
+                ]
+              ],
+              "case": 1,
+              "expected": [
+                [
+                  2
+                ],
+                [
+                  3
+                ],
+                [
+                  4
+                ]
+              ],
+              "passed": false
+            },
+            {
+              "actual": [
+                [
+                  12
+                ]
+              ],
+              "case": 2,
+              "expected": [
+                [
+                  11
+                ],
+                [
+                  12
+                ]
+              ],
+              "passed": false
+            },
+            {
+              "actual": [
+                [
+                  22
+                ],
+                [
+                  23
+                ]
+              ],
+              "case": 3,
+              "expected": [
+                [
+                  22
+                ],
+                [
+                  23
+                ]
+              ],
+              "passed": true
+            }
+          ],
+          "candidate_passed": 1,
+          "contract_id": "E-validation-001",
+          "engine": "sql",
+          "failure_reproduced": true,
+          "limitation": "Measured only against supplied synthetic acceptance cases in a bounded isolated interpreter or in-memory SQLite database.",
+          "no_regression": true,
+          "status": "failed",
+          "total": 3
+        },
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001",
+          "E-remediation-001",
+          "E-validation-001"
+        ],
+        "rollback": "Have the engineer preserve the captured current revision before any external change, and restore it if validation fails.",
+        "status": "rejected",
+        "validation_plan": [
+          "Confirm the next execution completes successfully and the original alert clears.",
+          "Compare published_rows on availability_report with its recorded expectation (3).",
+          "Confirm filtered_rows returns from observed 1 to the recorded expectation 3 on stock_query.",
+          "Reconcile source and published output, checking for loss, duplicates and downstream regressions."
+        ]
+      }
+    },
+    {
+      "action_type": "proposed_patch",
+      "contract_id": "E-validation-001",
+      "description": "Review a minimal source correction found by bounded repair search.",
+      "evidence_ids": [
+        "E-observations-001",
+        "E-logs-001",
+        "E-run-001",
+        "E-config-001",
+        "E-remediation-001",
+        "E-validation-001"
+      ],
+      "id": "search-2",
+      "origin": "bounded_search",
+      "preconditions": [
+        "Confirm the captured target and revision before any engineer action."
+      ],
+      "proposed_diff": "--- a/queries/availability.sql\n+++ b/queries/availability.sql\n@@ -1 +1 @@\n-SELECT sku FROM inventory WHERE quantity > 4 ORDER BY sku\n+SELECT sku FROM inventory WHERE quantity > 3 ORDER BY sku\n",
+      "rationale": "A bounded structural repair satisfies the public acceptance example. Independent checks determine whether it generalizes.",
+      "replacement": "SELECT sku FROM inventory WHERE quantity > 3 ORDER BY sku\n",
+      "snapshot_id": "E-remediation-001",
+      "status": "proposed_not_applied",
+      "target": {
+        "component": "stock_query",
+        "path": "queries/availability.sql",
+        "repository": "synthetic/stockflow",
+        "revision": "rev9"
+      },
+      "verification": {
+        "behavioral_validation": "passed",
+        "checks": [
+          {
+            "check": "Evidence references",
+            "detail": "References resolve to retrieved records",
+            "passed": true
+          },
+          {
+            "check": "Cause and target",
+            "detail": "Requires an established unique cause and consistent target",
+            "passed": true
+          },
+          {
+            "check": "Captured target and revision",
+            "detail": "Target is bound to the supplied snapshot and affected execution",
+            "passed": true
+          },
+          {
+            "check": "Source safety",
+            "detail": "Bounded sanitized proposal",
+            "passed": true
+          },
+          {
+            "check": "Static parse",
+            "detail": "Proposed snapshot parsed successfully; behavior has not been executed",
+            "passed": true
+          },
+          {
+            "check": "Bounded diff",
+            "detail": "At most 12 added or removed lines; generated JSON changes exactly one existing key",
+            "passed": true
+          },
+          {
+            "check": "Isolated counterfactual",
+            "detail": "Current behavior must fail and the candidate must pass every acceptance case without regression",
+            "passed": true
+          },
+          {
+            "check": "Independent contract linkage",
+            "detail": "Generated changes require an independently retrieved contract",
+            "passed": true
+          }
+        ],
+        "counterfactual": {
+          "baseline": [
+            {
+              "actual": [
+                [
+                  4
+                ]
+              ],
+              "case": 1,
+              "expected": [
+                [
+                  2
+                ],
+                [
+                  3
+                ],
+                [
+                  4
+                ]
+              ],
+              "passed": false
+            },
+            {
+              "actual": [
+                [
+                  12
+                ]
+              ],
+              "case": 2,
+              "expected": [
+                [
+                  11
+                ],
+                [
+                  12
+                ]
+              ],
+              "passed": false
+            },
+            {
+              "actual": [
+                [
+                  22
+                ],
+                [
+                  23
+                ]
+              ],
+              "case": 3,
+              "expected": [
+                [
+                  22
+                ],
+                [
+                  23
+                ]
+              ],
+              "passed": true
+            }
+          ],
+          "baseline_passed": 1,
+          "candidate": [
+            {
+              "actual": [
+                [
+                  2
+                ],
+                [
+                  3
+                ],
+                [
+                  4
+                ]
+              ],
+              "case": 1,
+              "expected": [
+                [
+                  2
+                ],
+                [
+                  3
+                ],
+                [
+                  4
+                ]
+              ],
+              "passed": true
+            },
+            {
+              "actual": [
+                [
+                  11
+                ],
+                [
+                  12
+                ]
+              ],
+              "case": 2,
+              "expected": [
+                [
+                  11
+                ],
+                [
+                  12
+                ]
+              ],
+              "passed": true
+            },
+            {
+              "actual": [
+                [
+                  22
+                ],
+                [
+                  23
+                ]
+              ],
+              "case": 3,
+              "expected": [
+                [
+                  22
+                ],
+                [
+                  23
+                ]
+              ],
+              "passed": true
+            }
+          ],
+          "candidate_passed": 3,
+          "contract_id": "E-validation-001",
+          "engine": "sql",
+          "failure_reproduced": true,
+          "limitation": "Measured only against supplied synthetic acceptance cases in a bounded isolated interpreter or in-memory SQLite database.",
+          "no_regression": true,
+          "status": "passed",
+          "total": 3
+        },
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001",
+          "E-remediation-001",
+          "E-validation-001"
+        ],
+        "rollback": "Have the engineer preserve the captured current revision before any external change, and restore it if validation fails.",
+        "status": "supported_advice",
+        "validation_plan": [
+          "Confirm the next execution completes successfully and the original alert clears.",
+          "Compare published_rows on availability_report with its recorded expectation (3).",
+          "Confirm filtered_rows returns from observed 1 to the recorded expectation 3 on stock_query.",
+          "Reconcile source and published output, checking for loss, duplicates and downstream regressions."
+        ]
+      }
+    }
+  ],
+  "changes_applied": false,
+  "evidence": [
+    {
+      "data": {
+        "alert_id": "signal",
+        "batch_id": "sample-16",
+        "component": "availability_report",
+        "expected": 3,
+        "metric": "published_rows",
+        "observed": 0,
+        "timestamp": "2026-11-09T03:15:45+00:00"
+      },
+      "id": "E-alerts-001",
+      "record": 1,
+      "sha256": "9b8a8dd066bbcb163a7d986c77df7c613b39d3f34666acb9168bc096613f7edc",
+      "source": "alerts.json"
+    },
+    {
+      "data": {
+        "components": [
+          {
+            "id": "inventory_feed"
+          },
+          {
+            "id": "stock_query"
+          },
+          {
+            "id": "availability_report"
+          }
+        ],
+        "dependencies": [
+          {
+            "downstream": "stock_query",
+            "upstream": "inventory_feed"
+          },
+          {
+            "downstream": "availability_report",
+            "upstream": "stock_query"
+          }
+        ],
+        "sla": {}
+      },
+      "id": "E-config-001",
+      "record": 1,
+      "sha256": "16e1cd49d572b13557ef8c3d70906e05079072e764d966f0ee212613a50f20b2",
+      "source": "platform.json"
+    },
+    {
+      "data": {
+        "batch_id": "sample-16",
+        "ended_at": "2026-11-09T03:15:45+00:00",
+        "status": "FAILED",
+        "steps": [
+          {
+            "component": "inventory_feed",
+            "status": "SUCCESS"
+          },
+          {
+            "component": "stock_query",
+            "status": "FAILED"
+          },
+          {
+            "component": "availability_report",
+            "status": "SKIPPED"
+          }
+        ]
+      },
+      "id": "E-run-001",
+      "record": 1,
+      "sha256": "6f66468cd093394b53b80ca873193d1ddd999dcc55afc3b975e9ed846abd0952",
+      "source": "run.json"
+    },
+    {
+      "data": {
+        "batch_id": "sample-16",
+        "component": "stock_query",
+        "error_type": "FILTER_CARDINALITY_REJECTED",
+        "event": "failed",
+        "limit_value": 3,
+        "measured": 1,
+        "timestamp": "2026-11-09T03:15:20+00:00"
+      },
+      "id": "E-logs-001",
+      "record": 1,
+      "sha256": "f0e526e30a716a9d1c5236cd532805af3d85ab83fd557dc3d22dc091ba4d3292",
+      "source": "logs.jsonl"
+    },
+    {
+      "data": {
+        "batch_id": "sample-16",
+        "expected_rows": 3,
+        "fresh": false,
+        "report_rows": 0
+      },
+      "id": "E-metrics-001",
+      "record": 1,
+      "sha256": "00353270a74ef83d548b084b35d126bb756a9109e899f84d5f0622996df639b2",
+      "source": "metrics.json"
+    },
+    {
+      "data": {
+        "batch_id": "sample-16",
+        "row_count": 0
+      },
+      "id": "E-report-001",
+      "record": 1,
+      "sha256": "bc1620054643fc187eaa43148fdcf5f2d29674a83e9ba4b0a014d8699bdfce35",
+      "source": "report.json"
+    },
+    {
+      "data": {
+        "batch_id": "sample-16",
+        "comparison": {
+          "actual": 1,
+          "attribute": "filtered_rows",
+          "expected": 3
+        },
+        "component": "stock_query",
+        "source_kind": "query_engine",
+        "timestamp": "2026-11-09T03:15:17+00:00"
+      },
+      "id": "E-observations-001",
+      "record": 1,
+      "sha256": "5a0a6ec1b3d2c728d1aab5ce3edfcb9bd4225d1c380382c522392c0f05fdd7e8",
+      "source": "observations.json"
+    },
+    {
+      "data": {
+        "batch_id": "sample-16",
+        "component": "stock_query",
+        "current": "SELECT sku FROM inventory WHERE quantity > 4 ORDER BY sku\n",
+        "current_revision": "rev9",
+        "language": "sql",
+        "path": "queries/availability.sql",
+        "previous": "SELECT sku FROM inventory WHERE quantity > 4 ORDER BY sku\n",
+        "previous_revision": "rev9",
+        "repository": "synthetic/stockflow"
+      },
+      "id": "E-remediation-001",
+      "record": 1,
+      "sha256": "62683c52d86a2deb4f15e62c1f432603e257cea346ee25523fd4d1e934279670",
+      "source": "remediation_targets.json"
+    },
+    {
+      "data": {
+        "cases": [
+          {
+            "expected": [
+              [
+                2
+              ],
+              [
+                3
+              ],
+              [
+                4
+              ]
+            ],
+            "input": {
+              "inventory": {
+                "columns": [
+                  "sku",
+                  "quantity"
+                ],
+                "rows": [
+                  [
+                    1,
+                    3
+                  ],
+                  [
+                    2,
+                    4
+                  ],
+                  [
+                    3,
+                    4
+                  ],
+                  [
+                    4,
+                    9
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "expected": [
+              [
+                11
+              ],
+              [
+                12
+              ]
+            ],
+            "input": {
+              "inventory": {
+                "columns": [
+                  "sku",
+                  "quantity"
+                ],
+                "rows": [
+                  [
+                    10,
+                    0
+                  ],
+                  [
+                    11,
+                    4
+                  ],
+                  [
+                    12,
+                    8
+                  ]
+                ]
+              }
+            }
+          },
+          {
+            "expected": [
+              [
+                22
+              ],
+              [
+                23
+              ]
+            ],
+            "input": {
+              "inventory": {
+                "columns": [
+                  "sku",
+                  "quantity"
+                ],
+                "rows": [
+                  [
+                    21,
+                    2
+                  ],
+                  [
+                    22,
+                    7
+                  ],
+                  [
+                    23,
+                    9
+                  ]
+                ]
+              }
+            }
+          }
+        ],
+        "kind": "sql",
+        "spec": {},
+        "target_id": "E-remediation-001"
+      },
+      "id": "E-validation-001",
+      "record": 1,
+      "sha256": "34c3365db5e3b9206981995e6e0193dc6b69441ab60f1c98c1bf2f9fc987d2b3",
+      "source": "remediation_validation.json"
+    }
+  ],
+  "investigation": {
+    "conflicts": [],
+    "coverage": {
+      "available_tools": [
+        "alerts",
+        "metrics",
+        "run",
+        "config",
+        "logs",
+        "changes",
+        "report",
+        "observations",
+        "code"
+      ],
+      "retrieved_tools": [
+        "alerts",
+        "config",
+        "run",
+        "logs",
+        "metrics",
+        "manifest",
+        "source",
+        "report",
+        "observations",
+        "code"
+      ],
+      "unavailable_tools": [
+        "manifest",
+        "source",
+        "history"
+      ]
+    },
+    "decision": "real_incident",
+    "dependencies": {
+      "evidence_ids": [
+        "E-config-001"
+      ],
+      "note": "Potential blast radius from lineage, not a count of confirmed affected users",
+      "potential_downstream_of_first_component": [
+        "availability_report"
+      ],
+      "upstream_of_signal": [
+        "inventory_feed",
+        "stock_query"
+      ]
+    },
+    "diagnosis": {
+      "cascading_failures": [
+        {
+          "claim": "availability_report was skipped downstream of failed stock_query",
+          "component": "availability_report",
+          "evidence_ids": [
+            "E-run-001",
+            "E-config-001"
+          ],
+          "support": "inferred",
+          "upstream": "stock_query"
+        }
+      ],
+      "causal_chain": [
+        {
+          "claim": "stock_query failed because the filter returned the wrong number of rows",
+          "evidence_ids": [
+            "E-observations-001",
+            "E-logs-001"
+          ],
+          "support": "observed"
+        },
+        {
+          "claim": "stock_query failed",
+          "evidence_ids": [
+            "E-run-001"
+          ],
+          "support": "observed"
+        }
+      ],
+      "competing_explanations": [],
+      "confidence": "medium",
+      "confidence_basis": "Heuristic coverage score (0–100), not a calibrated probability; independent sources, cited causal steps, valid component and competing hypothesis assessment",
+      "confidence_score": 75,
+      "contributing_factors": [],
+      "domain": "SQL or transformation error",
+      "evidence_ids": [
+        "E-observations-001",
+        "E-logs-001",
+        "E-run-001",
+        "E-config-001"
+      ],
+      "first_affected_component": "stock_query",
+      "independent_faults": [],
+      "missing_evidence": [],
+      "primary_root_cause": "stock_query failed because the filter returned the wrong number of rows",
+      "root_support": "inferred",
+      "selected_hypothesis": "H1",
+      "tentative_cause": null,
+      "unresolved_hypotheses": [],
+      "what_went_wrong": "stock_query failed because the filter returned the wrong number of rows"
+    },
+    "evidence": [
+      {
+        "data": {
+          "alert_id": "signal",
+          "batch_id": "sample-16",
+          "component": "availability_report",
+          "expected": 3,
+          "metric": "published_rows",
+          "observed": 0,
+          "timestamp": "2026-11-09T03:15:45+00:00"
+        },
+        "id": "E-alerts-001",
+        "record": 1,
+        "sha256": "9b8a8dd066bbcb163a7d986c77df7c613b39d3f34666acb9168bc096613f7edc",
+        "source": "alerts.json"
+      },
+      {
+        "data": {
+          "components": [
+            {
+              "id": "inventory_feed"
+            },
+            {
+              "id": "stock_query"
+            },
+            {
+              "id": "availability_report"
+            }
+          ],
+          "dependencies": [
+            {
+              "downstream": "stock_query",
+              "upstream": "inventory_feed"
+            },
+            {
+              "downstream": "availability_report",
+              "upstream": "stock_query"
+            }
+          ],
+          "sla": {}
+        },
+        "id": "E-config-001",
+        "record": 1,
+        "sha256": "16e1cd49d572b13557ef8c3d70906e05079072e764d966f0ee212613a50f20b2",
+        "source": "platform.json"
+      },
+      {
+        "data": {
+          "batch_id": "sample-16",
+          "ended_at": "2026-11-09T03:15:45+00:00",
+          "status": "FAILED",
+          "steps": [
+            {
+              "component": "inventory_feed",
+              "status": "SUCCESS"
+            },
+            {
+              "component": "stock_query",
+              "status": "FAILED"
+            },
+            {
+              "component": "availability_report",
+              "status": "SKIPPED"
+            }
+          ]
+        },
+        "id": "E-run-001",
+        "record": 1,
+        "sha256": "6f66468cd093394b53b80ca873193d1ddd999dcc55afc3b975e9ed846abd0952",
+        "source": "run.json"
+      },
+      {
+        "data": {
+          "batch_id": "sample-16",
+          "component": "stock_query",
+          "error_type": "FILTER_CARDINALITY_REJECTED",
+          "event": "failed",
+          "limit_value": 3,
+          "measured": 1,
+          "timestamp": "2026-11-09T03:15:20+00:00"
+        },
+        "id": "E-logs-001",
+        "record": 1,
+        "sha256": "f0e526e30a716a9d1c5236cd532805af3d85ab83fd557dc3d22dc091ba4d3292",
+        "source": "logs.jsonl"
+      },
+      {
+        "data": {
+          "batch_id": "sample-16",
+          "expected_rows": 3,
+          "fresh": false,
+          "report_rows": 0
+        },
+        "id": "E-metrics-001",
+        "record": 1,
+        "sha256": "00353270a74ef83d548b084b35d126bb756a9109e899f84d5f0622996df639b2",
+        "source": "metrics.json"
+      },
+      {
+        "data": {
+          "batch_id": "sample-16",
+          "row_count": 0
+        },
+        "id": "E-report-001",
+        "record": 1,
+        "sha256": "bc1620054643fc187eaa43148fdcf5f2d29674a83e9ba4b0a014d8699bdfce35",
+        "source": "report.json"
+      },
+      {
+        "data": {
+          "batch_id": "sample-16",
+          "comparison": {
+            "actual": 1,
+            "attribute": "filtered_rows",
+            "expected": 3
+          },
+          "component": "stock_query",
+          "source_kind": "query_engine",
+          "timestamp": "2026-11-09T03:15:17+00:00"
+        },
+        "id": "E-observations-001",
+        "record": 1,
+        "sha256": "5a0a6ec1b3d2c728d1aab5ce3edfcb9bd4225d1c380382c522392c0f05fdd7e8",
+        "source": "observations.json"
+      }
+    ],
+    "guardrails": {
+      "citation_validation": "IDs checked against evidence shown to the verifier; typed predicates check recognized claims and competing evidence.",
+      "flags": [],
+      "read_only": true,
+      "recommendation_applied": false
+    },
+    "hypotheses": [
+      {
+        "evidence_ids": [
+          "E-observations-001",
+          "E-logs-001",
+          "E-run-001",
+          "E-config-001"
+        ],
+        "hypothesis": "stock_query failed because the filter returned the wrong number of rows",
+        "id": "H1",
+        "reason": "stock_query failed because the filter returned the wrong number of rows",
+        "status": "supported",
+        "support": "observed"
+      },
+      {
+        "evidence_ids": [
+          "E-run-001"
+        ],
+        "hypothesis": "All tasks completed successfully",
+        "id": "H2",
+        "reason": "The execution history records a failed task.",
+        "status": "weakened"
+      }
+    ],
+    "incident": {
+      "affected_component": "availability_report",
+      "evidence_ids": [
+        "E-alerts-001"
+      ],
+      "signals": [
+        {
+          "alert_id": "signal",
+          "batch_id": "sample-16",
+          "component": "availability_report",
+          "expected": 3,
+          "metric": "published_rows",
+          "observed": 0,
+          "timestamp": "2026-11-09T03:15:45+00:00"
+        }
+      ]
+    },
+    "level": "01",
+    "model_classification": "real_incident",
+    "observed_impact": {
+      "evidence_ids": [
+        "E-run-001"
+      ],
+      "failed": [
+        "stock_query"
+      ],
+      "skipped": [
+        "availability_report"
+      ]
+    },
+    "review": {
+      "changes_applied": false,
+      "status": "awaiting_engineer_review"
+    },
+    "schema_version": 1,
+    "severity": "medium",
+    "severity_justification": {
+      "claim": "Observed platform failure; critical impact or SLA breach not fully established",
+      "evidence_ids": [
+        "E-config-001",
+        "E-run-001",
+        "E-metrics-001"
+      ]
+    },
+    "timeline": [
+      {
+        "component": "stock_query",
+        "event": "observations.json",
+        "evidence_ids": [
+          "E-observations-001"
+        ],
+        "timestamp": "2026-11-09T03:15:17+00:00"
+      },
+      {
+        "component": "stock_query",
+        "event": "failed",
+        "evidence_ids": [
+          "E-logs-001"
+        ],
+        "timestamp": "2026-11-09T03:15:20+00:00"
+      },
+      {
+        "component": "availability_report",
+        "event": "alerts.json",
+        "evidence_ids": [
+          "E-alerts-001"
+        ],
+        "timestamp": "2026-11-09T03:15:45+00:00"
+      }
+    ],
+    "trace": [
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-alerts-001"
+        ],
+        "status": "ok",
+        "tool": "read_alerts"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-config-001"
+        ],
+        "status": "ok",
+        "tool": "read_config"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-run-001"
+        ],
+        "status": "ok",
+        "tool": "read_run"
+      },
+      {
+        "event": "graph_node",
+        "node": "Investigator",
+        "round": 1
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-logs-001"
+        ],
+        "status": "ok",
+        "tool": "read_logs"
+      },
+      {
+        "event": "agent_tool_call",
+        "evidence_ids": [
+          "E-logs-001",
+          "E-run-001"
+        ],
+        "status": "ok",
+        "tool": "query_logs"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-metrics-001"
+        ],
+        "status": "ok",
+        "tool": "read_metrics"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [],
+        "status": "missing",
+        "tool": "read_manifest"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [],
+        "status": "missing",
+        "tool": "read_source"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-report-001"
+        ],
+        "status": "ok",
+        "tool": "read_report"
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [
+          "E-observations-001"
+        ],
+        "status": "ok",
+        "tool": "read_observations"
+      },
+      {
+        "event": "agent_tool_call",
+        "evidence_ids": [
+          "E-metrics-001",
+          "E-report-001",
+          "E-observations-001"
+        ],
+        "status": "ok",
+        "tool": "get_metrics"
+      },
+      {
+        "event": "graph_node",
+        "node": "Diagnostician",
+        "round": 1
+      },
+      {
+        "bindings": [
+          {
+            "id": "H1",
+            "status": null,
+            "test": "check_0"
+          },
+          {
+            "id": "H2",
+            "status": null,
+            "test": "healthy"
+          }
+        ],
+        "component": null,
+        "event": "comparison_review",
+        "round": 1,
+        "selection": null,
+        "stage": "diagnostician"
+      },
+      {
+        "event": "hypothesis_generated",
+        "hypotheses": [
+          {
+            "evidence_ids": [
+              "E-observations-001",
+              "E-logs-001",
+              "E-run-001",
+              "E-config-001"
+            ],
+            "hypothesis": "stock_query failed because the filter returned the wrong number of rows",
+            "id": "H1",
+            "status": "open"
+          },
+          {
+            "evidence_ids": [
+              "E-run-001"
+            ],
+            "hypothesis": "All tasks completed successfully",
+            "id": "H2",
+            "status": "open"
+          }
+        ],
+        "round": 1
+      },
+      {
+        "event": "graph_node",
+        "node": "Verifier",
+        "round": 1
+      },
+      {
+        "event": "tool_call",
+        "evidence_ids": [],
+        "status": "ok",
+        "tool": "read_code"
+      },
+      {
+        "event": "agent_tool_call",
+        "evidence_ids": [
+          "E-logs-001",
+          "E-observations-001"
+        ],
+        "status": "ok",
+        "tool": "get_diagnostics"
+      },
+      {
+        "bindings": [
+          {
+            "id": "H1",
+            "status": "supported",
+            "test": "check_0"
+          },
+          {
+            "id": "H2",
+            "status": "weakened",
+            "test": "healthy"
+          }
+        ],
+        "component": "stock_query",
+        "event": "comparison_review",
+        "round": 1,
+        "selection": "H1",
+        "stage": "verifier"
+      },
+      {
+        "assessments": [
+          {
+            "evidence_ids": [
+              "E-observations-001",
+              "E-logs-001",
+              "E-run-001",
+              "E-config-001"
+            ],
+            "hypothesis": "stock_query failed because the filter returned the wrong number of rows",
+            "id": "H1",
+            "reason": "stock_query failed because the filter returned the wrong number of rows",
+            "status": "supported",
+            "support": "observed"
+          },
+          {
+            "evidence_ids": [
+              "E-run-001"
+            ],
+            "hypothesis": "All tasks completed successfully",
+            "id": "H2",
+            "reason": "The execution history records a failed task.",
+            "status": "weakened"
+          }
+        ],
+        "checked_selection": "H1",
+        "confidence_score": 75,
+        "event": "hypothesis_review",
+        "gaps": [],
+        "model_decision": "real_incident",
+        "round": 1
+      },
+      {
+        "decision": "stop",
+        "event": "graph_route",
+        "round": 1,
+        "threshold": 70
+      }
+    ],
+    "usage": {
+      "agent_tool_calls": 3,
+      "errors": [],
+      "external_services": [],
+      "graph_rounds": 1,
+      "inference": [
+        {
+          "call": 1,
+          "context_window": 4096,
+          "input_tokens": 853,
+          "output_tokens": 72,
+          "seconds": 7.758,
+          "stage": "diagnostician",
+          "valid_json": true
+        },
+        {
+          "call": 2,
+          "context_window": 4096,
+          "input_tokens": 934,
+          "output_tokens": 184,
+          "seconds": 43.478,
+          "stage": "verifier",
+          "valid_json": true
+        }
+      ],
+      "input_tokens": 1787,
+      "mode": "langgraph_llm",
+      "model_calls": 2,
+      "model_requested": "qwen2.5:7b",
+      "model_returned": [
+        "qwen2.5:7b"
+      ],
+      "output_tokens": 256,
+      "package_versions": {
+        "langchain-core": "1.9.6",
+        "langchain-openai": "1.8.11",
+        "langgraph": "1.3.5"
+      },
+      "playbook_sha256": "c7f91a357507436552e7bde26ce447632f7da421b1da637c281fb3e653efb78c",
+      "prompt_sha256": "1c541bb00c9d4697da89b6462e8d0938234bd23d9b865470880413dd345ea8df",
+      "provider": "local",
+      "seed": 42,
+      "temperature": 0,
+      "test_model_injected": false,
+      "tool_calls": 10,
+      "verification_threshold": 70,
+      "wall_seconds": 56.207
+    }
+  },
+  "level": "02",
+  "recommendation": {
+    "action_type": "proposed_patch",
+    "contract_id": "E-validation-001",
+    "description": "Review a minimal source correction found by bounded repair search.",
+    "evidence_ids": [
+      "E-observations-001",
+      "E-logs-001",
+      "E-run-001",
+      "E-config-001",
+      "E-remediation-001",
+      "E-validation-001"
+    ],
+    "id": "search-1",
+    "origin": "bounded_search",
+    "preconditions": [
+      "Confirm the captured target and revision before any engineer action."
+    ],
+    "proposed_diff": "--- a/queries/availability.sql\n+++ b/queries/availability.sql\n@@ -1 +1 @@\n-SELECT sku FROM inventory WHERE quantity > 4 ORDER BY sku\n+SELECT sku FROM inventory WHERE quantity >= 4 ORDER BY sku\n",
+    "rationale": "A bounded structural repair satisfies the public acceptance example. Independent checks determine whether it generalizes.",
+    "replacement": "SELECT sku FROM inventory WHERE quantity >= 4 ORDER BY sku\n",
+    "snapshot_id": "E-remediation-001",
+    "status": "proposed_not_applied",
+    "target": {
+      "component": "stock_query",
+      "path": "queries/availability.sql",
+      "repository": "synthetic/stockflow",
+      "revision": "rev9"
+    }
+  },
+  "risk": {
+    "basis": "Qualitative assessment of advised action, incident severity and recorded dependency scope; business cost is unknown unless evidenced.",
+    "evidence_ids": [
+      "E-run-001",
+      "E-config-001",
+      "E-observations-001",
+      "E-logs-001",
+      "E-remediation-001",
+      "E-validation-001"
+    ],
+    "factors": {
+      "behavioral_validation": "passed",
+      "business_cost_estimate": null,
+      "downtime_estimate": null,
+      "incident_severity": "medium",
+      "observed_failed_count": 1,
+      "observed_skipped_count": 1,
+      "potential_downstream_count": 1,
+      "recorded_sla": null,
+      "signal_discrepancies": [
+        {
+          "component": "availability_report",
+          "expected": 3,
+          "metric": "published_rows",
+          "observed": 0
+        }
+      ]
+    },
+    "level": "high",
+    "observed_components": [
+      "stock_query",
+      "availability_report"
+    ],
+    "potential_downstream": [
+      "availability_report"
+    ],
+    "risks": [
+      "Recovery or reprocessing may interrupt downstream work or produce duplicate/inconsistent output.",
+      "The proposed change requires resource-owner review and independent validation before any external action.",
+      "Reconcile joins, row counts and aggregates on downstream consumers before accepting changed output.",
+      "Isolated acceptance tests passed 3/3; production compatibility, permissions and recovery duration require engineer confirmation."
+    ]
+  },
+  "schema_version": 2,
+  "selection_reason": "Selected the smallest measured passing proposal from the independent behavioral checks.",
+  "status": "proposed",
+  "trace": [
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-alerts-001"
+      ],
+      "status": "ok",
+      "tool": "read_alerts"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-config-001"
+      ],
+      "status": "ok",
+      "tool": "read_config"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-run-001"
+      ],
+      "status": "ok",
+      "tool": "read_run"
+    },
+    {
+      "event": "graph_node",
+      "node": "Investigator",
+      "round": 1
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-logs-001"
+      ],
+      "status": "ok",
+      "tool": "read_logs"
+    },
+    {
+      "event": "agent_tool_call",
+      "evidence_ids": [
+        "E-logs-001",
+        "E-run-001"
+      ],
+      "status": "ok",
+      "tool": "query_logs"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-metrics-001"
+      ],
+      "status": "ok",
+      "tool": "read_metrics"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [],
+      "status": "missing",
+      "tool": "read_manifest"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [],
+      "status": "missing",
+      "tool": "read_source"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-report-001"
+      ],
+      "status": "ok",
+      "tool": "read_report"
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [
+        "E-observations-001"
+      ],
+      "status": "ok",
+      "tool": "read_observations"
+    },
+    {
+      "event": "agent_tool_call",
+      "evidence_ids": [
+        "E-metrics-001",
+        "E-report-001",
+        "E-observations-001"
+      ],
+      "status": "ok",
+      "tool": "get_metrics"
+    },
+    {
+      "event": "graph_node",
+      "node": "Diagnostician",
+      "round": 1
+    },
+    {
+      "bindings": [
+        {
+          "id": "H1",
+          "status": null,
+          "test": "check_0"
+        },
+        {
+          "id": "H2",
+          "status": null,
+          "test": "healthy"
+        }
+      ],
+      "component": null,
+      "event": "comparison_review",
+      "round": 1,
+      "selection": null,
+      "stage": "diagnostician"
+    },
+    {
+      "event": "hypothesis_generated",
+      "hypotheses": [
+        {
+          "evidence_ids": [
+            "E-observations-001",
+            "E-logs-001",
+            "E-run-001",
+            "E-config-001"
+          ],
+          "hypothesis": "stock_query failed because the filter returned the wrong number of rows",
+          "id": "H1",
+          "status": "open"
+        },
+        {
+          "evidence_ids": [
+            "E-run-001"
+          ],
+          "hypothesis": "All tasks completed successfully",
+          "id": "H2",
+          "status": "open"
+        }
+      ],
+      "round": 1
+    },
+    {
+      "event": "graph_node",
+      "node": "Verifier",
+      "round": 1
+    },
+    {
+      "event": "tool_call",
+      "evidence_ids": [],
+      "status": "ok",
+      "tool": "read_code"
+    },
+    {
+      "event": "agent_tool_call",
+      "evidence_ids": [
+        "E-logs-001",
+        "E-observations-001"
+      ],
+      "status": "ok",
+      "tool": "get_diagnostics"
+    },
+    {
+      "bindings": [
+        {
+          "id": "H1",
+          "status": "supported",
+          "test": "check_0"
+        },
+        {
+          "id": "H2",
+          "status": "weakened",
+          "test": "healthy"
+        }
+      ],
+      "component": "stock_query",
+      "event": "comparison_review",
+      "round": 1,
+      "selection": "H1",
+      "stage": "verifier"
+    },
+    {
+      "assessments": [
+        {
+          "evidence_ids": [
+            "E-observations-001",
+            "E-logs-001",
+            "E-run-001",
+            "E-config-001"
+          ],
+          "hypothesis": "stock_query failed because the filter returned the wrong number of rows",
+          "id": "H1",
+          "reason": "stock_query failed because the filter returned the wrong number of rows",
+          "status": "supported",
+          "support": "observed"
+        },
+        {
+          "evidence_ids": [
+            "E-run-001"
+          ],
+          "hypothesis": "All tasks completed successfully",
+          "id": "H2",
+          "reason": "The execution history records a failed task.",
+          "status": "weakened"
+        }
+      ],
+      "checked_selection": "H1",
+      "confidence_score": 75,
+      "event": "hypothesis_review",
+      "gaps": [],
+      "model_decision": "real_incident",
+      "round": 1
+    },
+    {
+      "decision": "stop",
+      "event": "graph_route",
+      "round": 1,
+      "threshold": 70
+    },
+    {
+      "stage": "remediation_planning"
+    },
+    {
+      "evidence_ids": [],
+      "stage": "change_inspection",
+      "status": "No additional change metadata available"
+    },
+    {
+      "evidence_ids": [
+        "E-remediation-001"
+      ],
+      "stage": "target_inspection",
+      "status": "Target snapshots retrieved"
+    },
+    {
+      "evidence_ids": [
+        "E-validation-001"
+      ],
+      "stage": "contract_inspection",
+      "status": "Scoped synthetic acceptance contract retrieved"
+    },
+    {
+      "stage": "remediation_generation"
+    },
+    {
+      "candidates": 1,
+      "mode": "llm_generation",
+      "stage": "remediation_generated"
+    },
+    {
+      "attempts": 25,
+      "candidates": 2,
+      "stage": "bounded_repair_search"
+    },
+    {
+      "stage": "remediation_verification"
+    },
+    {
+      "baseline_passed": 1,
+      "candidate": "generated-1",
+      "candidate_passed": 1,
+      "stage": "counterfactual_validation",
+      "status": "failed",
+      "total": 3
+    },
+    {
+      "baseline_passed": 1,
+      "candidate": "search-1",
+      "candidate_passed": 3,
+      "stage": "counterfactual_validation",
+      "status": "passed",
+      "total": 3
+    },
+    {
+      "baseline_passed": 1,
+      "candidate": "search-2",
+      "candidate_passed": 3,
+      "stage": "counterfactual_validation",
+      "status": "passed",
+      "total": 3
+    },
+    {
+      "candidate": "search-1",
+      "mode": "llm_generation_and_verification",
+      "stage": "remediation_selected"
+    },
+    {
+      "stage": "risk_assessment"
+    },
+    {
+      "stage": "approval_ready"
+    }
+  ],
+  "usage": {
+    "investigation": {
+      "agent_tool_calls": 3,
+      "errors": [],
+      "external_services": [],
+      "graph_rounds": 1,
+      "inference": [
+        {
+          "call": 1,
+          "context_window": 4096,
+          "input_tokens": 853,
+          "output_tokens": 72,
+          "seconds": 7.758,
+          "stage": "diagnostician",
+          "valid_json": true
+        },
+        {
+          "call": 2,
+          "context_window": 4096,
+          "input_tokens": 934,
+          "output_tokens": 184,
+          "seconds": 43.478,
+          "stage": "verifier",
+          "valid_json": true
+        }
+      ],
+      "input_tokens": 1787,
+      "mode": "langgraph_llm",
+      "model_calls": 2,
+      "model_requested": "qwen2.5:7b",
+      "model_returned": [
+        "qwen2.5:7b"
+      ],
+      "output_tokens": 256,
+      "package_versions": {
+        "langchain-core": "1.9.6",
+        "langchain-openai": "1.8.11",
+        "langgraph": "1.3.5"
+      },
+      "playbook_sha256": "c7f91a357507436552e7bde26ce447632f7da421b1da637c281fb3e653efb78c",
+      "prompt_sha256": "1c541bb00c9d4697da89b6462e8d0938234bd23d9b865470880413dd345ea8df",
+      "provider": "local",
+      "seed": 42,
+      "temperature": 0,
+      "test_model_injected": false,
+      "tool_calls": 10,
+      "verification_threshold": 70,
+      "wall_seconds": 56.207
+    },
+    "remediation": {
+      "external_services": [],
+      "generation": {
+        "errors": [],
+        "external_services": [],
+        "inference": [
+          {
+            "call": 1,
+            "context_window": 4096,
+            "input_tokens": 313,
+            "output_tokens": 81,
+            "seconds": 15.455,
+            "stage": "remediation_generation",
+            "valid_json": true
+          }
+        ],
+        "input_tokens": 313,
+        "mode": "llm_generation",
+        "model_calls": 1,
+        "model_requested": "qwen2.5:7b",
+        "model_returned": [
+          "qwen2.5:7b"
+        ],
+        "output_tokens": 81,
+        "package_versions": {
+          "langchain-core": "1.9.6",
+          "langchain-openai": "1.8.11",
+          "langgraph": "1.3.5"
+        },
+        "prompt_sha256": "8fccefefdf1993ed57227d0883353b8612023b4d0f91a62bc384a35ce411ac78",
+        "provider": "local",
+        "seed": 42,
+        "temperature": 0,
+        "test_model_injected": false
+      },
+      "input_tokens": 313,
+      "mode": "llm_generation_and_verification",
+      "model_calls": 1,
+      "output_tokens": 81,
+      "playbook_sha256": "eda907a1e5100c7b09066f04f0dc51946f276cf2e9394168408c94a8d482e6a4",
+      "selection": {
+        "external_services": [],
+        "input_tokens": 0,
+        "mode": "deterministic_verification_ranking",
+        "model_calls": 0,
+        "output_tokens": 0
+      },
+      "tool_calls": 3,
+      "wall_seconds": 16.803
+    }
+  },
+  "verification": {
+    "behavioral_validation": "passed",
+    "checks": [
+      {
+        "check": "Evidence references",
+        "detail": "References resolve to retrieved records",
+        "passed": true
+      },
+      {
+        "check": "Cause and target",
+        "detail": "Requires an established unique cause and consistent target",
+        "passed": true
+      },
+      {
+        "check": "Captured target and revision",
+        "detail": "Target is bound to the supplied snapshot and affected execution",
+        "passed": true
+      },
+      {
+        "check": "Source safety",
+        "detail": "Bounded sanitized proposal",
+        "passed": true
+      },
+      {
+        "check": "Static parse",
+        "detail": "Proposed snapshot parsed successfully; behavior has not been executed",
+        "passed": true
+      },
+      {
+        "check": "Bounded diff",
+        "detail": "At most 12 added or removed lines; generated JSON changes exactly one existing key",
+        "passed": true
+      },
+      {
+        "check": "Isolated counterfactual",
+        "detail": "Current behavior must fail and the candidate must pass every acceptance case without regression",
+        "passed": true
+      },
+      {
+        "check": "Independent contract linkage",
+        "detail": "Generated changes require an independently retrieved contract",
+        "passed": true
+      }
+    ],
+    "counterfactual": {
+      "baseline": [
+        {
+          "actual": [
+            [
+              4
+            ]
+          ],
+          "case": 1,
+          "expected": [
+            [
+              2
+            ],
+            [
+              3
+            ],
+            [
+              4
+            ]
+          ],
+          "passed": false
+        },
+        {
+          "actual": [
+            [
+              12
+            ]
+          ],
+          "case": 2,
+          "expected": [
+            [
+              11
+            ],
+            [
+              12
+            ]
+          ],
+          "passed": false
+        },
+        {
+          "actual": [
+            [
+              22
+            ],
+            [
+              23
+            ]
+          ],
+          "case": 3,
+          "expected": [
+            [
+              22
+            ],
+            [
+              23
+            ]
+          ],
+          "passed": true
+        }
+      ],
+      "baseline_passed": 1,
+      "candidate": [
+        {
+          "actual": [
+            [
+              2
+            ],
+            [
+              3
+            ],
+            [
+              4
+            ]
+          ],
+          "case": 1,
+          "expected": [
+            [
+              2
+            ],
+            [
+              3
+            ],
+            [
+              4
+            ]
+          ],
+          "passed": true
+        },
+        {
+          "actual": [
+            [
+              11
+            ],
+            [
+              12
+            ]
+          ],
+          "case": 2,
+          "expected": [
+            [
+              11
+            ],
+            [
+              12
+            ]
+          ],
+          "passed": true
+        },
+        {
+          "actual": [
+            [
+              22
+            ],
+            [
+              23
+            ]
+          ],
+          "case": 3,
+          "expected": [
+            [
+              22
+            ],
+            [
+              23
+            ]
+          ],
+          "passed": true
+        }
+      ],
+      "candidate_passed": 3,
+      "contract_id": "E-validation-001",
+      "engine": "sql",
+      "failure_reproduced": true,
+      "limitation": "Measured only against supplied synthetic acceptance cases in a bounded isolated interpreter or in-memory SQLite database.",
+      "no_regression": true,
+      "status": "passed",
+      "total": 3
+    },
+    "evidence_ids": [
+      "E-observations-001",
+      "E-logs-001",
+      "E-run-001",
+      "E-config-001",
+      "E-remediation-001",
+      "E-validation-001"
+    ],
+    "rollback": "Have the engineer preserve the captured current revision before any external change, and restore it if validation fails.",
+    "status": "supported_advice",
+    "validation_plan": [
+      "Confirm the next execution completes successfully and the original alert clears.",
+      "Compare published_rows on availability_report with its recorded expectation (3).",
+      "Confirm filtered_rows returns from observed 1 to the recorded expectation 3 on stock_query.",
+      "Reconcile source and published output, checking for loss, duplicates and downstream regressions."
+    ]
+  },
+  "approval": {
+    "id": "2c6275e92133488d954e75260e05f2c6",
+    "revision": 1,
+    "digest": "31b01fb6539ee23ebb46fc563bb157e0c4ccac37197e46ecb004e0be11fbc505",
+    "status": "investigation_requested",
+    "created_at": "2026-12-29T18:04:22.989288+00:00",
+    "history": [
+      {
+        "revision": 1,
+        "timestamp": "2026-12-29T18:04:25.079247+00:00",
+        "action": "investigate",
+        "reviewer": "Submission demo reviewer",
+        "comment": "Check the SQL filter boundary with the three additional acceptance cases."
+      }
+    ]
+  }
+}
