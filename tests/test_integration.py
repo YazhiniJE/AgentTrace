@@ -1,5 +1,6 @@
 """Independent acceptance checks. Expected diagnoses stay outside the bundles."""
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -145,7 +146,12 @@ class Integration(unittest.TestCase):
         target.write_bytes(original)
         other = self.root / "other"
         target.rename(other)
-        target.symlink_to(other)
+        try:
+            target.symlink_to(other)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            os.link(other, target)
         self.assertTrue(dashboard.latest(self.runtime)["review_unavailable"])
 
     def test_http_exports_and_untrusted_log(self):

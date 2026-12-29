@@ -36,6 +36,7 @@ class InvestigationTools:
         self.selected = selected
         self.calls = 0
         self.used = set()
+        self.seen = set()
         # Keep model-visible results separate from the reader's whole-file cache.
         self.visible = {r["id"]: r for r in selected + store.retrieved.get("config", [])}
         graph = store.first("config").get("dependencies", [])
@@ -47,14 +48,18 @@ class InvestigationTools:
             self.components.update(reachable(graph, comp, "upstream"))
             self.components.update(reachable(graph, comp, "downstream"))
 
-    def view(self, name, service="*", start=None, end=None):
-        """Return matching scoped rows. Batch-wide aggregates require wildcard service."""
+    def _validate_scope(self, name, service, start, end):
         if name not in VIEWS or (service != "*" and service not in self.components):
             raise ValueError("Unknown view or component")
         lower = instant(start) if start is not None else None
         upper = instant(end) if end is not None else None
         if lower and upper and lower > upper:
             raise ValueError("Reversed interval")
+        return lower, upper
+
+    def view(self, name, service="*", start=None, end=None):
+        """Return matching scoped rows. Batch-wide aggregates require wildcard service."""
+        lower, upper = self._validate_scope(name, service, start, end)
         result = []
         for kind in VIEWS[name]:
             for row in self.store.read(kind):
@@ -103,18 +108,29 @@ class InvestigationTools:
             return []
         if self.calls >= 6:
             return []
-        self.calls += 1
         try:
+            if set(request) - {"tool","service","time_range","start","end"} or any(
+                    not isinstance(v, str) or not v for v in request.values()):
+                raise ValueError("Unexpected argument")
+            key = (name, request.get("service","*"), request.get("start"), request.get("end"))
             if request.get("time_range", "batch") != "batch":
                 raise ValueError("Unsupported range")
-            values = self.view(name, request.get("service", "*"), request.get("start"), request.get("end"))
+            if key in self.seen:
+                return []
+            if (name, "*", None, None) in self.seen:
+                # Check filters even when the batch read already covers them.
+                self._validate_scope(*key)
+                return []
+            values = self.view(*key)
             for row in values:
                 self.visible[row["id"]] = row
             status = "ok"
             self.used.add(name)
-        except (ValueError, TypeError):
+            self.seen.add(key)
+        except (ValueError, TypeError, OverflowError):
             values, status = [], "blocked"
             self.store.flags.append({"kind":"blocked_tool_arguments","tool":name})
+        self.calls += 1
         self.store.trace.append({"event":"agent_tool_call","tool":name,"status":status,
                                  "evidence_ids":[r["id"] for r in values]})
         return values

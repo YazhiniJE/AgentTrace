@@ -28,6 +28,10 @@ def deliver(seed, destination, scenario):
     }
     rows = [dict(r) for r in source]
     if scenario == "schema":
+        manifest["field_mapping"] = {
+            "required": "unit_price", "delivered": "price_per_unit",
+            "meaning": "price_per_item", "unit": "whole_INR", "owner": "commerce",
+        }
         columns = ["price_per_unit" if c == "unit_price" else c for c in columns]
         for row in rows:
             row["price_per_unit"] = row.pop("unit_price")

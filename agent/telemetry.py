@@ -3,7 +3,7 @@
 SIGNALS = {
     "scheduler": ("pipeline", "elapsed_seconds completed_predecessors scheduled_starts"),
     "catalog": ("schema", "renamed_fields type_conflicts missing_fields"),
-    "query_engine": ("sql", "statement_valid joined_rows aggregate_total"),
+    "query_engine": ("sql", "statement_valid query_rows filtered_rows joined_rows aggregate_total"),
     "provider": ("cloud", "bigquery_status available_slots region_latency_ms"),
     "iam": ("access", "write_granted session_valid"),
     "network": ("access", "tcp_handshake_ms"),

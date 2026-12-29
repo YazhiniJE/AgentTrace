@@ -10,7 +10,7 @@
 <body>
 <header><div class="wrap bar">
   <strong class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M5 17h5l4-10 5 18 3-8h5" fill="none" stroke="#0b2725" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>AgentTrace</strong>
-  <span class="safe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v5q0 6 8 10 8-4 8-10V6Z"/><path d="m8.5 12 2.5 2.5 5-5"/></svg>Read only</span>
+  <div class="header-actions"><a href="/evaluation">Evaluation results</a><span class="safe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v5q0 6 8 10 8-4 8-10V6Z"/><path d="m8.5 12 2.5 2.5 5-5"/></svg>Level 2 · Read only</span></div>
 </div></header>
 <main class="wrap">
   <div class="toolbar">
@@ -19,6 +19,7 @@
     </div>
     <div id="controls" hidden>
       <button id="run" class="primary">Run</button>
+      <button id="last-review" hidden>Open last review</button>
     </div>
   </div>
   <div id="notice" role="alert"></div>
@@ -35,12 +36,12 @@
         <path d="M168 86h8l6-12 6 22 5-10h9" stroke="#83e6cf"/></g>
     </svg>
     <h1>Ready to investigate</h1>
-    <p>Click Run to watch the AI investigate this case.</p>
+    <p>Click Run to investigate and generate a remediation approval package.</p>
   </section>
   <section id="workspace" hidden>
     <div class="runline"><span><span id="mode"></span><i id="signal" aria-hidden="true"></i></span><time id="elapsed"></time></div>
     <div id="progress" hidden>
-      <ol id="phases"><li>Collect evidence</li><li>Find causes</li><li>Verify</li></ol>
+      <ol id="phases"><li>Collect evidence</li><li>Find causes</li><li>Verify RCA</li><li>Recommend</li><li>Approval</li></ol>
       <div id="stage" role="status"></div>
     </div>
     <nav id="views" aria-label="Investigation views">
@@ -52,7 +53,7 @@
     <div id="result"><!--result--></div>
     <div id="causes" hidden></div><p id="waiting" hidden>Possible causes will appear here as the agent finds them.</p>
     <div id="evidence" hidden></div>
-    <div id="activity" hidden><ol id="steps"></ol><div id="extra"></div></div>
+    <div id="activity" hidden><h2>Investigation steps</h2><ol id="steps"></ol><div id="extra"></div></div>
   </section>
 </main>
 </body></html>

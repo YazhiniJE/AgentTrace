@@ -1,0 +1,86 @@
+{
+  "investigation": {
+    "agent_tool_calls": 2,
+    "errors": [],
+    "external_services": [],
+    "graph_rounds": 1,
+    "inference": [
+      {
+        "call": 1,
+        "context_window": 4096,
+        "input_tokens": 819,
+        "output_tokens": 57,
+        "seconds": 36.888,
+        "stage": "diagnostician",
+        "valid_json": true
+      },
+      {
+        "call": 2,
+        "context_window": 4096,
+        "input_tokens": 901,
+        "output_tokens": 195,
+        "seconds": 42.394,
+        "stage": "verifier",
+        "valid_json": true
+      }
+    ],
+    "input_tokens": 1720,
+    "mode": "langgraph_llm",
+    "model_calls": 2,
+    "model_requested": "qwen2.5:7b",
+    "model_returned": [
+      "qwen2.5:7b"
+    ],
+    "output_tokens": 252,
+    "package_versions": {
+      "langchain-core": "1.9.6",
+      "langchain-openai": "1.8.11",
+      "langgraph": "1.3.5"
+    },
+    "playbook_sha256": "c7f91a357507436552e7bde26ce447632f7da421b1da637c281fb3e653efb78c",
+    "prompt_sha256": "1c541bb00c9d4697da89b6462e8d0938234bd23d9b865470880413dd345ea8df",
+    "provider": "local",
+    "seed": 42,
+    "temperature": 0,
+    "test_model_injected": false,
+    "tool_calls": 9,
+    "verification_threshold": 70,
+    "wall_seconds": 80.525
+  },
+  "remediation": {
+    "errors": [],
+    "external_services": [],
+    "inference": [
+      {
+        "call": 1,
+        "context_window": 4096,
+        "input_tokens": 338,
+        "output_tokens": 43,
+        "seconds": 12.386,
+        "stage": "remediation",
+        "valid_json": true
+      }
+    ],
+    "input_tokens": 338,
+    "mode": "llm_remediation",
+    "model_calls": 1,
+    "model_requested": "qwen2.5:7b",
+    "model_returned": [
+      "qwen2.5:7b"
+    ],
+    "output_tokens": 43,
+    "package_versions": {
+      "langchain-core": "1.9.6",
+      "langchain-openai": "1.8.11",
+      "langgraph": "1.3.5"
+    },
+    "playbook_sha256": "eda907a1e5100c7b09066f04f0dc51946f276cf2e9394168408c94a8d482e6a4",
+    "prompt_sha256": "0904d74ce6118e7338dc85d4dbbe6513563d3df3cff04427aac6bb53e64abb1d",
+    "provider": "local",
+    "seed": 42,
+    "temperature": 0,
+    "test_model_injected": false,
+    "tool_calls": 3,
+    "wall_seconds": 13.386
+  }
+}
