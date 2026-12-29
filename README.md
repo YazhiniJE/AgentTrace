@@ -4,6 +4,8 @@
 
 **Team: IoTriple**
 
+**Level 2 development:** The dashboard now supports novel source proposals, bounded counterfactual validation, evaluation results and a revisioned human approval package. See [Level 2 usage and architecture](docs/LEVEL_2.md) for the new workflow, CLI and optional target snapshot format. The original Level 1 documentation below describes the diagnosis baseline.
+
 AgentTrace investigates abnormal signals from data platforms. It follows dependencies, compares operational records, tests competing explanations and produces a diagnosis with citations for an engineer to review. The investigator has read-only access to the evidence. It never applies a repair.
 
 [Submission materials](#submission-materials) · [Run a demo](#run-a-demo) · [Dashboard](#dashboard) · [Model setup](#model-setup) · [Inputs](#inputs) · [Outputs](#outputs) · [Tests](#tests) · [Limitations](#limitations)

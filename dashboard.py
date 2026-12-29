@@ -21,6 +21,29 @@ ROOT = Path(__file__).resolve().parent
 RUNTIME = ROOT / "runtime"
 OLLAMA_MODEL = "qwen2.5:7b"
 model_busy = Lock()
+APPROVAL_DB = ROOT / "reports" / "approvals.sqlite3"
+EVALUATION_DIR = ROOT / "reports" / "level2-final-36"
+CHALLENGE_DIR = ROOT / "reports" / "level2-challenge-4"
+FOLLOWUP_DIR = ROOT / "reports" / "level2-followup-2"
+
+def level2_case(value):
+    return {"15":"patch","16":"validation"}.get(value,CASE_NUMBERS.get(value,value))
+
+
+def level2_data(case):
+    if case not in ("patch","validation"):
+        return run_demo(case)
+    from level2 import make_level2_case
+    with TemporaryDirectory() as temp:
+        bundle = Path(temp).resolve() / ("sample-15" if case=="patch" else "sample-16")
+        make_level2_case(bundle, case)
+        return read_batch(bundle)
+
+
+def approval_store():
+    from approval.storage import ApprovalStore
+    return ApprovalStore(APPROVAL_DB)
+
 
 
 def latest(runtime=RUNTIME, reports=None):
@@ -284,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get("Origin") != "http://" + host
                 or self.headers.get("X-Demo-Run") != "ollama"):
             return self.send_error(403)
+        if self.path.startswith('/level2/') or self.path.startswith('/approval/'):
+            return self.level2_post()
         case = self.path.removeprefix("/ollama/")
         case = CASE_NUMBERS.get(case, case)
         if not self.path.startswith("/ollama/") or case not in CASE_LABELS:
@@ -331,9 +356,146 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             model_busy.release()
 
+    def level2_post(self):
+        from approval.storage import Conflict
+        from approval.package import export
+        from remediation.graph import recommend
+        from level2 import run_case, run_bundle
+        path = urlsplit(self.path).path.split('/')
+        stream = self.headers.get('Accept') == 'application/x-ndjson'
+        streaming = False
+        started = time.monotonic()
+        def send(event):
+            event['elapsed'] = round(time.monotonic()-started,1)
+            self.wfile.write((json.dumps(event)+'\n').encode())
+            self.wfile.flush()
+        try:
+            store = approval_store()
+            if len(path) == 4 and path[1] == 'approval' and path[3] == 'decision':
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 4096:
+                    return self.send_error(400)
+                body = json.loads(self.rfile.read(length))
+                package = store.decide(path[2], body['revision'], body['digest'], body['action'], body['reviewer'], body.get('comment',''))
+                export(package, APPROVAL_DB.parent)
+                return self.respond(json.dumps(package).encode(), 'application/json')
+            if len(path) != 3 or path[1] not in ('level2','approval'):
+                return self.send_error(404)
+            parent = None
+            previous = None
+            feedback = ''
+            if path[1] == 'approval':
+                previous = store.get(path[2])
+                parent = previous['approval']
+                if parent['status'] != 'investigation_requested':
+                    raise Conflict('Request further investigation first')
+                source = store.source(path[2])
+                if source.startswith('practice:'):
+                    case = source.split(':',1)[1]
+                elif source.startswith('live:'):
+                    case = 'live'
+                else:
+                    return self.send_error(409, 'Use the CLI with a fresh authorized bundle for further investigation')
+                feedback = parent['history'][-1]['comment']
+            else:
+                case = level2_case(path[2])
+                source = 'practice:' + case
+            if case not in CASE_LABELS and case not in ('live','patch','validation'):
+                return self.send_error(404)
+            if not model_busy.acquire(blocking=False):
+                return self.send_error(409, 'Investigation in progress')
+            try:
+                if stream:
+                    streaming = True
+                    self.send_response(200)
+                    self.send_header('Content-Type','application/x-ndjson')
+                    self.send_header('Cache-Control','no-store')
+                    self.send_header('X-Content-Type-Options','nosniff')
+                    self.send_header('Connection','close')
+                    self.end_headers()
+                    send({'stage':'starting'})
+                if case == 'live':
+                    data = latest()
+                    if not data or not data.get('investigation'):
+                        raise Conflict('No published diagnosis')
+                    bundle = latest_bundle(RUNTIME)
+                    if previous:
+                        prior_signals = previous['investigation']['incident']['signals']
+                        current_signals = data['investigation']['incident']['signals']
+                        identity = lambda rows: {(r.get('alert_id'),r.get('batch_id')) for r in rows}
+                        if identity(prior_signals) != identity(current_signals):
+                            raise Conflict('The live monitor now points to a different incident')
+                        diagnosis, package = run_bundle(bundle,model=OLLAMA_MODEL,feedback=feedback,progress=send if stream else None)
+                        data['investigation'] = diagnosis
+                    else:
+                        diagnosis = data['investigation']
+                        source = 'live:' + version(diagnosis)
+                        package = recommend(diagnosis, bundle=bundle, model=OLLAMA_MODEL, progress=send if stream else None)
+                else:
+                    diagnosis, package = run_case(case, model=OLLAMA_MODEL, feedback=feedback, progress=send if stream else None)
+                    data = level2_data(case)
+                    data['investigation'] = diagnosis
+                if parent:
+                    package['trace'].append({'stage':'engineer_requested_investigation','previous_revision':parent['revision'], 'comment':feedback, 'limitation':'Practice evidence is recreated from the same fixture; no new external records were supplied.' if case != 'live' else 'Only evidence present in the current authorized bundle is available.'})
+                saved = store.create(package, source, parent=parent)
+                export(saved, APPROVAL_DB.parent)
+                data['investigation'] = saved['investigation']
+                response = {'html':case_view(data,demo=case!='live'), 'package':saved, 'model':OLLAMA_MODEL,
+                            'calls':diagnosis['usage'].get('model_calls',0), 'events':[]}
+                if streaming:
+                    return send({'stage':'complete','result':response})
+                return self.respond(json.dumps(response).encode(), 'application/json')
+            finally:
+                model_busy.release()
+        except ConnectionError:
+            return
+        except Conflict:
+            if streaming:
+                return send({'stage':'failed'})
+            self.send_error(409, 'Approval revision changed or already reviewed')
+        except KeyError:
+            if streaming:
+                return send({'stage':'failed'})
+            self.send_error(404, 'Package or field not found')
+        except (ValueError, TypeError, OSError, RuntimeError):
+            if streaming:
+                return send({'stage':'failed'})
+            self.send_error(503, 'Level 2 investigation or review unavailable')
+
     def do_GET(self):
         path = urlsplit(self.path).path
         try:
+            if path == '/evaluation':
+                from remediation.evaluation_view import render as evaluation_html
+                return self.respond(evaluation_html(EVALUATION_DIR,(ROOT/'dashboard.css').read_text(),CHALLENGE_DIR,FOLLOWUP_DIR).encode(),'text/html; charset=utf-8')
+            if path.startswith(('/evaluation/package/','/evaluation/challenge/','/evaluation/followup/')):
+                from approval.storage import ApprovalStore
+                from approval.package import render as approval_html
+                directory={'challenge':CHALLENGE_DIR,'followup':FOLLOWUP_DIR}.get(path.split('/')[2],EVALUATION_DIR)
+                identifier=path.rsplit('/',1)[-1]
+                if len(identifier)!=32 or any(ch not in '0123456789abcdef' for ch in identifier) or not (directory/'approvals.sqlite3').is_file():
+                    return self.send_error(404)
+                package=ApprovalStore(directory/'approvals.sqlite3').get(identifier)
+                return self.respond(approval_html(package).encode(),'text/html; charset=utf-8')
+            if path.startswith('/approval/'):
+                from approval.package import render as approval_html
+                parts = path.split('/')
+                package = approval_store().get(parts[2])
+                if len(parts) == 3:
+                    return self.respond(json.dumps(package).encode(), 'application/json')
+                if len(parts) == 4 and parts[3] == 'review':
+                    return self.respond(approval_html(package).encode(), 'text/html; charset=utf-8')
+                return self.send_error(404)
+            if path.startswith('/level2/latest/'):
+                case = level2_case(path.split('/')[-1])
+                if case not in CASE_LABELS and case not in ('patch','validation'):
+                    return self.send_error(404)
+                package = approval_store().latest('practice:'+case)
+                if package is None:
+                    return self.respond(b'null','application/json')
+                data = level2_data(case)
+                data['investigation'] = package['investigation']
+                return self.respond(json.dumps({'package':package,'html':case_view(data,demo=True),'model':OLLAMA_MODEL,'calls':package['investigation']['usage'].get('model_calls',0),'events':[]}).encode(), 'application/json')
             if path == "/dashboard.js":
                 return self.respond((ROOT / "dashboard.js").read_bytes(), "text/javascript; charset=utf-8")
             if path.startswith("/case/") and path != "/case/live":
@@ -361,7 +523,10 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send_error(404, "Unknown route or superseded review")
                 return
-        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        except KeyError:
+            self.send_error(404, "Package not found")
+            return
+        except (OSError, ValueError, TypeError, AttributeError, RecursionError):
             self.send_error(503, "Evidence not available")
             return
         self.respond(body, content_type)

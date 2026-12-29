@@ -1,0 +1,38 @@
+{
+  "Data pipeline failure": [
+    "Restore the failed prerequisite and verify the dependency is complete before a controlled retry.",
+    "Confirm the prerequisite, retry boundaries and idempotency before requesting recovery."
+  ],
+  "Schema or data-contract change": [
+    "Restore compatibility with the required schema at the producing or consuming boundary after confirming ownership.",
+    "Compare the producer and consumer contracts and obtain the schema-change history before choosing a mapping change."
+  ],
+  "SQL or transformation error": [
+    "Correct the transformation to satisfy the recorded data contract, using a known-good query or a reviewed minimal change.",
+    "Inspect the query and input cardinality and compare with a successful execution."
+  ],
+  "Cloud service degradation or misconfiguration": [
+    "Have the service owner verify recovery or the implicated configuration before resuming affected work.",
+    "Escalate the observed service deviation with the relevant service health records and wait for confirmation."
+  ],
+  "Authentication, permission or connectivity": [
+    "Ask the service owner to restore the required authorized connection or session through the approved procedure.",
+    "Confirm the exact failing identity, permission or connection policy with the owner."
+  ],
+  "Infrastructure or configuration change": [
+    "Have the infrastructure owner correct the evidenced resource or configuration condition within approved capacity limits.",
+    "Inspect the resource configuration, capacity and recent changes before proposing a setting change."
+  ],
+  "API, rate limit or dependency failure": [
+    "Wait for confirmed dependency recovery and have the owner review bounded retry and backoff before resuming.",
+    "Escalate the dependency error with its observed response and verify availability."
+  ],
+  "Data quality or unexpected source data": [
+    "Have the data owner isolate invalid input, restore the recorded data contract and reconcile before reprocessing.",
+    "Inspect the violated rule and the affected data lineage before requesting corrections."
+  ],
+  "Framework or application-code defect": [
+    "Have the code owner restore a demonstrated compatible implementation or dependency after reviewing the deployed revision.",
+    "Inspect the failing code path and compare the deployed revision with a successful one."
+  ]
+}

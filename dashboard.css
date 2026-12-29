@@ -141,3 +141,29 @@ nav {flex-wrap:wrap}
 #evidence .highlight {background:#1a302f;box-shadow:inset 3px 0 var(--mint);padding:0 12px}
 #evidence .highlight summary {color:var(--mint)}
 .fact .reason {margin:4px 0 6px}
+#phases {grid-template-columns:repeat(5,1fr)}
+#remediation,#approval {padding:26px 28px}
+#remediation h3,#approval h3 {margin:18px 0 5px}
+.remediation-banner {padding:18px 20px;border:1px solid var(--edge);border-radius:12px;background:#172626}
+.remediation-banner h2 {margin:10px 0 6px;font-size:22px}
+.review-list {margin:8px 0 18px;padding-left:22px;color:#c2cdd8}
+.review-list li {margin:5px 0}
+.review-links,.review-actions {display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
+.review-card {padding:18px;margin:16px 0;border:1px solid var(--edge);border-radius:12px;background:var(--raised)}
+.review-form {display:grid;gap:12px;margin:20px 0}
+.review-form label {display:grid;gap:5px;font-size:14px;color:var(--muted)}
+.review-form input,.review-form textarea {font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:10px;min-width:0}
+.review-form textarea {min-height:82px;resize:vertical}
+.level2-summary {margin-top:12px}.level2-summary button {margin-top:10px}
+@media(max-width:680px){#remediation,#approval{padding:16px}#phases{gap:4px}#phases li{font-size:11px}}
+.validation-proof {padding:20px;margin:20px 0;background:#122820;border:1px solid #366451;border-radius:14px}
+.validation-proof h2{margin:10px 0 14px;font-size:21px}
+.validation-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.validation-metric {display:grid;gap:4px;padding:14px;background:var(--panel);border-radius:10px;border:1px solid var(--edge)}
+.validation-metric strong{font-size:27px}.validation-metric progress{width:100%;accent-color:var(--mint)}
+.validation-test pre{max-height:240px;overflow:auto}
+@media(max-width:480px){.validation-metrics{grid-template-columns:1fr}.validation-proof{padding:12px}}
+.header-actions{display:flex;align-items:center;gap:18px}.header-actions a{font-size:13px}
+.evaluation{padding-bottom:48px}.evaluation h1{margin:9px 0}.eval-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.eval-note{margin:18px 0;padding:14px 18px;border:1px solid var(--edge);border-radius:12px;background:var(--panel)}.eval-table{overflow:auto;border:1px solid var(--edge);border-radius:12px}.eval-table table{width:100%;border-collapse:collapse;background:var(--panel);min-width:780px;font-size:13px}.eval-table th,.eval-table td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--edge);vertical-align:top}.eval-table th{background:var(--raised);color:var(--muted);font-weight:600}.eval-table td small{display:block;color:var(--muted);font-size:11px}.eval-table tr:last-child td{border-bottom:0}
+@media(max-width:680px){.eval-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.header-actions{gap:8px}.header-actions a{font-size:11px}}
+.approval-overview{display:grid;gap:10px;border-top:1px solid var(--edge);padding-top:14px;margin-top:14px}.approval-overview>div{display:grid;grid-template-columns:128px minmax(0,1fr);gap:10px}.approval-overview p{color:var(--ink)}@media(max-width:480px){.approval-overview>div{grid-template-columns:1fr;gap:2px}}
