@@ -60,7 +60,7 @@ def verify(diagnosis, proposal, snapshots, contracts=()):
             if generated:
                 check('Independent contract linkage',contract is not None and contract['id'] in refs,'Generated changes require an independently retrieved contract')
     status = 'rejected' if not all(c['passed'] for c in checks) else ('insufficient_evidence' if action == 'investigate' else 'supported_advice')
-    validation = []
+    validation = list(proposal.get("validation_steps", []))
     if action != 'investigate':
         validation.append('Confirm the next execution completes successfully and the original alert clears.')
         for signal in diagnosis['incident'].get('signals', []):
@@ -68,9 +68,12 @@ def verify(diagnosis, proposal, snapshots, contracts=()):
         for row in diagnosis['evidence']:
             reading=row['data']; comparison=reading.get('comparison',{})
             if row['id'] in refs and reading.get('component')==proposal['target'].get('component') and comparison:
-                validation.append(f"Confirm {comparison.get('attribute')} returns from observed {comparison.get('actual')} to the recorded expectation {comparison.get('expected')} on {reading.get('component')}.")
+                if comparison.get('attribute') == 'report_freshness':
+                    validation.append("Confirm the published batch ID matches the new execution.")
+                else:
+                    validation.append(f"Confirm {comparison.get('attribute')} returns from observed {comparison.get('actual')} to the recorded expectation {comparison.get('expected')} on {reading.get('component')}.")
         validation.append('Reconcile source and published output, checking for loss, duplicates and downstream regressions.')
-    else:
+    elif not validation:
         validation.extend(d.get('missing_evidence', []) or ['Collect independent corroboration and rerun diagnosis.'])
     if action == 'proposed_patch':
         rollback = 'Have the engineer preserve the captured current revision before any external change, and restore it if validation fails.'
@@ -79,4 +82,4 @@ def verify(diagnosis, proposal, snapshots, contracts=()):
     else:
         rollback = 'No system modification is proposed. Reassess if evidence or service conditions change.'
     return dict(status=status, checks=checks, evidence_ids=refs, validation_plan=validation,
-                rollback=rollback, behavioral_validation=experiment['status'] if experiment else 'not_run', counterfactual=experiment)
+                rollback=proposal.get('rollback_plan', rollback), behavioral_validation=experiment['status'] if experiment else 'not_run', counterfactual=experiment)

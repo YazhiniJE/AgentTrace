@@ -1,4 +1,4 @@
-# AgentTrace Level 2 evaluation results
+# AgentTrace Level 2 historical evaluation results
 
 Date — 29 December 2026. Model — local Ollama `qwen2.5:7b`. These are newly generated synthetic incident instances and control cases. Expected output and affected-component keys are separate from the investigator input bundles. The core and stress suites ran before the multi-edit beam extension. The follow-up suite tested the extension against two additional new cases. The original missed repair is retained in the results.
 

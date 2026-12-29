@@ -63,6 +63,9 @@ def csv_summary(raw, config):
     reader = csv.DictReader(io.StringIO(raw))
     columns = reader.fieldnames or []
     rows = list(reader)
+    return summarize_rows(columns, rows, config)
+
+def summarize_rows(columns, rows, config):
     contract = config.get("data_contract", {})
     violations = []
     for field in contract.get("unique", []):
@@ -98,8 +101,17 @@ def csv_summary(raw, config):
                 count += 1
         if count:
             violations.append({"field":field, "constraint":"field_contract", "count":count})
-    return {"computed_revenue": source_total(columns, rows, contract), "columns": columns, "rows": len(rows), "contract_violations":violations,
+    result = {"computed_revenue": source_total(columns, rows, contract), "columns": columns, "rows": len(rows), "contract_violations":violations,
             "constraints_evaluated": bool(contract)}
+    mapping = config.get("field_mapping")
+    if mapping and len(set(columns)) == len(columns):
+        old, new = mapping["required"], mapping["delivered"]
+        if old not in columns and new in columns and old in contract.get("fields", {}):
+            renamed = [old if name == new else name for name in columns]
+            normalized = [{old if k == new else k: v for k,v in row.items()} for row in rows]
+            summary = summarize_rows(renamed, normalized, {"data_contract": contract})
+            result["mapped_summary"] = {k: summary[k] for k in ("computed_revenue","contract_violations")}
+    return result
 
 
 def invalid_constant(_):
@@ -174,7 +186,7 @@ FIELDS = {
     "code": "event status",
     "config": "expected_schema",
     "step": "component status",
-    "node": "id kind criticality",
+    "node": "id kind criticality owner",
     "edge": "upstream downstream",
     "sla": "report_must_match_latest_batch record_count_must_match_source_manifest revenue_drop_fraction",
 }
@@ -222,6 +234,26 @@ def project(kind, record):
         else:
             v = identifier(v)
         out[key] = v
+    if kind == "config" and isinstance(record.get("currency"), str):
+        out["currency"] = identifier(record["currency"])
+        contract = record.get("data_contract", {})
+        fields = contract.get("fields", {}) if isinstance(contract, dict) else {}
+        if not isinstance(fields, dict):
+            raise ValueError("Invalid contract fields")
+        out["field_semantics"] = {
+            identifier(name): {key: identifier(rules[key]) for key in ("meaning", "unit")}
+            for name, rules in fields.items()
+            if isinstance(rules, dict) and all(isinstance(rules.get(key), str) for key in ("meaning", "unit"))
+        }
+    if kind == "manifest" and "field_mapping" in record:
+        mapping = record["field_mapping"]
+        fields = ("required", "delivered", "meaning", "unit", "owner")
+        if isinstance(mapping, dict) and all(isinstance(mapping.get(k), str) for k in fields):
+            out["field_mapping"] = {k: identifier(mapping[k]) for k in fields}
+    if kind == "node" and isinstance(record.get("file"), str):
+        path = record["file"]
+        if re.fullmatch(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.[A-Za-z0-9]+", path) and redact(path) == path:
+            out["file"] = path
     if kind == "logs" and "frames" in record:
         # Never expose local file paths, source lines, function arguments or locals.
         frames = record["frames"]
@@ -302,7 +334,7 @@ class EvidenceStore:
                 digest = hashlib.sha256(raw).hexdigest()
                 decoded = raw.decode("utf-8-sig")
                 if kind == "source":
-                    records = [csv_summary(decoded, {"data_contract": self.contract})]
+                    records = [csv_summary(decoded, {"data_contract": self.contract, "field_mapping": self.first("manifest").get("field_mapping")})]
                 elif path.suffix == ".jsonl":
                     records = [json.loads(x) for x in decoded.splitlines() if x.strip()]
                 else:

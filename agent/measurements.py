@@ -12,7 +12,7 @@ def anomalous(field, expected, actual):
         return actual < expected
     if field in {"http_status", "bigquery_status"}:
         return 200 <= expected < 300 and 400 <= actual < 600
-    if field in {"joined_rows", "aggregate_total", "unit_total", "library_major"}:
+    if field in {"filtered_rows", "joined_rows", "aggregate_total", "unit_total", "library_major"}:
         return actual != expected
     return actual > expected
 
@@ -55,6 +55,7 @@ def supported_measurements(store, upstream):
 REJECTIONS = {
     "completed_predecessors": ("PREREQUISITE_BLOCKED", "required earlier tasks were unfinished"),
     "type_conflicts": ("TYPE_CHECK_REJECTED", "field types failed the data contract"),
+    "filtered_rows": ("FILTER_CARDINALITY_REJECTED", "the filter returned the wrong number of rows"),
     "joined_rows": ("JOIN_CARDINALITY_REJECTED", "the join produced the wrong number of rows"),
     "region_latency_ms": ("REGION_TIMEOUT", "the regional service exceeded its deadline"),
     "session_valid": ("SESSION_REJECTED", "the sign-in was invalid"),

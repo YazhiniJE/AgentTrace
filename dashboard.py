@@ -98,6 +98,7 @@ READINGS = {
     "type_conflicts": "Some values were in the wrong format",
     "missing_fields": "Required information was missing",
     "statement_valid": "The database could not read a request",
+    "filtered_rows": "The filter returned an unexpected count",
     "joined_rows": "Combining records gave an unexpected count",
     "aggregate_total": "The calculated total differed from the expected total",
     "bigquery_status": "The cloud database returned an error",

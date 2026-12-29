@@ -39,6 +39,29 @@ class Level2Tests(unittest.TestCase):
                 dest = export(saved,self.root/'exports')
                 self.assertEqual(json.loads((dest/'approval.json').read_text()),saved)
 
+    def test_schema_mapping_requires_matching_units_and_reconciled_totals(self):
+        from main import start_session, run_batch
+        from agent.workflow import investigate
+        session = start_session(self.root)
+        run_batch(session, 1, 'normal')
+        run_batch(session, 2, 'schema')
+        bundle = session / (session.name + '-0002')
+        diagnosis = investigate(bundle)
+        recommendation = recommend(diagnosis, bundle=bundle)['recommendation']
+        self.assertEqual(recommendation['action_type'], 'advisory_recovery')
+        self.assertEqual(recommendation['target']['path'], 'pipelines/transformation.py')
+        self.assertIn('price_per_unit to unit_price', recommendation['description'])
+        for change in ('unit', 'total', 'missing'):
+            altered = copy.deepcopy(diagnosis)
+            manifest = next(r['data'] for r in altered['evidence'] if r['source'] == 'source_manifest.json')
+            if change == 'unit':
+                manifest['field_mapping']['unit'] = 'paise'
+            elif change == 'total':
+                manifest['source_revenue'] += 1
+            else:
+                del manifest['field_mapping']
+            self.assertEqual(recommend(altered, bundle=bundle)['recommendation']['action_type'], 'investigate')
+
     def test_partial_timeout_does_not_promote_remediation(self):
         diagnosis,_=run_case('demand')
         diagnosis.update(status='timeout',partial=True,timeout_reason='deadline')

@@ -24,8 +24,8 @@ def make_validation_case(bundle):
     stamp='2026-11-09T03:15:'
     telemetry=dict(batch_id=batch,timestamp=stamp+'45Z',steps=[dict(component='inventory_feed',status='SUCCESS'),dict(component='stock_query',status='FAILED',upstream=['inventory_feed']),dict(component='availability_report',status='SKIPPED',upstream=['stock_query'])],
                    signal=dict(component='availability_report',metric='published_rows',observed=0,expected=3,rule='equals'),
-                   observations=[dict(component='stock_query',source_kind='query_engine',timestamp=stamp+'17Z',baseline={'joined_rows':3},reading={'joined_rows':1})],
-                   logs=[dict(component='stock_query',event='failed',timestamp=stamp+'20Z',error_type='JOIN_CARDINALITY_REJECTED',measured=1,limit_value=3)],
+                   observations=[dict(component='stock_query',source_kind='query_engine',timestamp=stamp+'17Z',baseline={'filtered_rows':3},reading={'filtered_rows':1})],
+                   logs=[dict(component='stock_query',event='failed',timestamp=stamp+'20Z',error_type='FILTER_CARDINALITY_REJECTED',measured=1,limit_value=3)],
                    metrics=dict(fresh=False,report_rows=0,expected_rows=3))
     for kind,value in convert(telemetry).items():
         (bundle/FILES[kind]).write_text(''.join(json.dumps(r)+'\n' for r in value) if kind=='logs' else json.dumps(value))

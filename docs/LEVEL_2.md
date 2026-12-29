@@ -4,6 +4,11 @@ The Level 2 workflow extends the existing Level 1 diagnosis into an evidence-bac
 
 ## Run
 
+Use `./setup.sh` for the dashboard or `./setup.sh --check` for the project and benchmark suites. See the README for the live watcher walkthrough. The historical evaluation below covers earlier builds.
+
+The schema demo includes a producer declaration in `source_manifest.json` with required and delivered field names, meaning, unit and owner. The agent checks the mapped input against the contract, counts and completed-order revenue before recommending a mapping. The captured file path comes from platform metadata. Missing or inconsistent declarations require further investigation. Case 16 uses filter cardinality telemetry. If a captured single-table SQL query contradicts a join failure, Level 2 records the conflict and withholds the patch.
+
+
 Use Python 3.12. The offline path uses the standard library. Install the optional AI and SQL parser dependencies for the local model and SQL validation.
 
 ```sh
@@ -149,7 +154,7 @@ The updated dashboard provides a before/after validation summary, exact measured
 
 Use a new output directory. The generator produces 36 new synthetic cases (18 repair tasks across SQL, Python and JSON, nine isolated service/domain failures, and nine healthy, uncertainty, simultaneous failure, injection or unsafe-target controls). The answer key is stored outside the incident bundles. Each repair case has three supplied acceptance examples and a fourth evaluator-only held-out example. The evaluation checks final incident decision, component or justified abstention, action, full-contract behavior, independent held-out output and immutable source hashes. A correct advice result can be conditional recovery or responsible further investigation, while a correct repair requires a selected passing proposal and a correct held-out output. These are different measures. The benchmark families were authored during development and share supported telemetry semantics, so they provide a functional generalization test on new fixture instances rather than independent hidden or production evaluation.
 
-### Final expanded evaluation
+### Historical expanded evaluation
 
 The 36 core cases completed with 36 expected outcomes, including 18 validated repairs. Four additional stress cases exercised a two-table join, SQL aggregation, multi-edit Python defect and unsupported config operation. Two of three repair tasks passed and the unsupported workload correctly requested investigation. The one multi-edit miss was preserved. A bounded second-edit beam was added, and two fresh multi-edit cases then passed both their supplied acceptance contract and evaluator-only holdout. The entire process recorded 42 completed packages, 42 correct incident decisions, 42 expected affected components or abstentions, 41 expected recommendation outcomes, 22/23 validated repairs and 42 unchanged input bundles. The final complete regression suite passed 126 tests plus 20 offline benchmark tests. A newly created virtual environment also installed the AI dependencies and completed a real SQL repair run.
 

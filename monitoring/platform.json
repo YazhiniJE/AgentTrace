@@ -76,6 +76,8 @@
       },
       "unit_price": {
         "type": "integer",
+        "meaning": "price_per_item",
+        "unit": "whole_INR",
         "required": true,
         "minimum": 0
       },

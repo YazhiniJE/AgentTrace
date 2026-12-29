@@ -28,6 +28,7 @@ def describe(record):
         phrases = {
             "completed_predecessors": f"{actual} of {expected} earlier tasks finished.",
             "type_conflicts": f"{actual} fields had a different format than expected.",
+            "filtered_rows": f"The filter returned {actual} rows instead of {expected}.",
             "joined_rows": f"Combining the data produced {actual} records instead of {expected}.",
             "region_latency_ms": f"The service took {actual} milliseconds to respond instead of {expected}.",
             "oom_kills": f"The system stopped {actual} tasks because it ran out of memory.",

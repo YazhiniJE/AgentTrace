@@ -5,6 +5,7 @@ from .tools import read_targets, inspect_changes
 from .planner import candidates, choose, generate, PLAYBOOK_PATH
 from .counterfactual import read_contracts
 from .search import bounded_search
+from .grounding import check_query_shape, schema_advice
 from .verifier import verify
 from .impact import assess
 import hashlib
@@ -40,9 +41,13 @@ def recommend(diagnosis, *, bundle=None, model=None, seconds=45, feedback='', pr
         else:
             snapshots, status = read_targets(bundle, diagnosis)
         event('target_inspection', status=status, evidence_ids=[r['id'] for r in snapshots])
+        if check_query_shape(diagnosis, snapshots):
+            event('query_conflict', evidence_ids=diagnosis['diagnosis']['evidence_ids'])
+            snapshots = []
         contracts, contract_status=read_contracts(bundle,snapshots)
         event('contract_inspection',status=contract_status,evidence_ids=[r['id'] for r in contracts])
         options=candidates(diagnosis,snapshots)
+        schema_advice(diagnosis, options)
         event('remediation_generation')
         generated,generation_usage=generate(diagnosis,snapshots,contracts,model=model,seconds=seconds,feedback=feedback)
         event('remediation_generated',candidates=len(generated),mode=generation_usage.get('mode') if generation_usage else 'not_run')

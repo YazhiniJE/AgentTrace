@@ -21,6 +21,20 @@ class CounterfactualTests(unittest.TestCase):
         d=diagnosis['diagnosis'];d.update(primary_root_cause='Query output count deviated',confidence='medium',first_affected_component='stock_query',domain='SQL or transformation error')
         return folder,diagnosis
 
+    def test_join_telemetry_cannot_justify_a_single_table_filter_patch(self):
+        try:
+            import sqlglot
+        except ImportError:
+            self.skipTest('optional SQL parser unavailable')
+        folder, diagnosis = self.fixture()
+        reading = next(r for r in diagnosis['evidence'] if r['data'].get('comparison', {}).get('attribute') == 'filtered_rows')
+        reading['data']['comparison']['attribute'] = 'joined_rows'
+        diagnosis['diagnosis']['evidence_ids'].append(reading['id'])
+        package = recommend(diagnosis, bundle=folder)
+        self.assertEqual(package['recommendation']['action_type'], 'investigate')
+        self.assertIsNone(package['investigation']['diagnosis']['primary_root_cause'])
+        self.assertTrue(any(c['kind'] == 'query_shape' for c in package['investigation']['conflicts']))
+
     def test_fault_reproduction_regression_and_public_search(self):
         folder,diagnosis=self.fixture()
         targets,_=read_targets(folder,diagnosis);contracts,_=read_contracts(folder,targets)

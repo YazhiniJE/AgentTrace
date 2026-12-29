@@ -11,6 +11,15 @@ AgentTrace investigates abnormal signals from data platforms. It follows depende
 
 [Level 2 technical design](docs/LEVEL_2_TECHNICAL_DESIGN.docx) · [Evaluation results](docs/LEVEL_2_EVALUATION.md) · [Level 1 reliability audit](LEVEL1_FINAL_AUDIT.md) · [Run a demo](#run-a-demo)
 
+## Level 2 quick start
+
+From the repository root, with Python 3.12 and Ollama installed, run `./setup.sh`. It prepares the virtual environment, starts Ollama if needed, downloads qwen2.5:7b when missing and serves the [dashboard](http://127.0.0.1:8088/). Use `./setup.sh --check` to run offline checks. For a fresh checkout, select the intended revision before setup.
+
+1. Select Case 16 and click Run. Check the filter row count in Causes and the proposed SQL change in Remediation. Expand Compare test outputs to inspect the isolated checks.
+2. Open Approval. Review the risk and rollback plan, then record a decision. Approval records the review only. Request investigation to create a new revision.
+3. For a live alert, start `.venv/bin/python investigate.py --watch --agent langgraph --model qwen2.5:7b` after creating the runtime directory with `mkdir -p runtime`. In another terminal run `.venv/bin/python main.py demo --scenario schema`. Select Live monitor, wait for the diagnosis, then click Prepare approval.
+4. Generate all 16 practice packages with `.venv/bin/python level2.py --all --model qwen2.5:7b --output reports/submission`. Each contains JSON, HTML, trace and usage. The evaluation page shows local runs. See the [historical 42-case evaluation](docs/LEVEL_2_EVALUATION.md) for original results across development builds.
+
 ## Run a demo
 
 Use **Python 3.12** with SQLite support. Download and extract the repository or clone it with the following commands:
