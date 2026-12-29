@@ -17,8 +17,8 @@ From the repository root, with Python 3.12 and Ollama installed, run `./setup.sh
 
 1. Select Case 16 and click Run. Check the filter row count in Causes and the proposed SQL change in Remediation. Expand Compare test outputs to inspect the isolated checks.
 2. Open Approval. Review the risk and rollback plan, then record a decision. Approval records the review only. Request investigation to create a new revision.
-3. For a live alert, start `.venv/bin/python investigate.py --watch --agent langgraph --model qwen2.5:7b` after creating the runtime directory with `mkdir -p runtime`. In another terminal run `.venv/bin/python main.py demo --scenario schema`. Select Live monitor, wait for the diagnosis, then click Prepare approval.
-4. Generate all 16 practice packages with `.venv/bin/python level2.py --all --model qwen2.5:7b --output reports/submission`. Each contains JSON, HTML, trace and usage. The evaluation page shows local runs. See the [historical 42-case evaluation](docs/LEVEL_2_EVALUATION.md) for original results across development builds.
+3. Select Case 02 and click Run to investigate the commerce schema mismatch and compare the FixRank and CRT results in Remediation.
+4. Generate all 16 practice packages with `.venv/bin/python level2.py --all --model qwen2.5:7b --output reports/submission`. Each contains JSON, HTML, trace and usage. The [evaluation endpoint](http://127.0.0.1:8088/evaluation) shows local runs. See the [historical 42-case evaluation](docs/LEVEL_2_EVALUATION.md) for original results across development builds.
 
 ## Run a demo
 
@@ -60,12 +60,11 @@ The first line gives the decision, severity and confidence. Open the printed `re
 **Recommended judging walkthrough:** install the model and AI dependencies below, launch `python showcase.py --serve`, open the local dashboard, select Case 01 and click **Run**. Follow Summary, Causes, Evidence and Activity; download the diagnosis JSON, trace and usage. Case 02 demonstrates a distinct schema/type-contract failure. Cases 10, 11, 12, 13 and 14 cover incomplete evidence, contradiction, healthy operation, false alarm and concurrent faults. A numbered-case Run executes real local inference where an alert exists; the offline practice ZIP is deterministic and must not be presented as an LLM run.
 
 1. In terminal 1 run `python showcase.py --serve`. Leave it running.
-2. Open [Live monitor](http://127.0.0.1:8088/?case=live) or select **Live monitor** under **Test case**.
-3. In terminal 2 run `python demo_level01.py --scenario normal`. Wait for **All clear**.
-4. Run `python demo_level01.py --scenario schema`. Expect **Problem detected**. Keep the tab visible and close expanded details to allow the next 10-second refresh.
-5. Inspect **Summary**, **Causes**, **Evidence** and **Activity**. Expand **Usage and downloads** in Summary for JSON exports. Stop the server with Ctrl+C.
+2. Open the [dashboard](http://127.0.0.1:8088/), select Case 12 and click Run to check a healthy case.
+3. Select Case 02 and click Run to inspect the captured schema incident.
+4. Inspect **Summary**, **Causes**, **Evidence**, **Remediation** and **Activity**. Expand **Usage and downloads** in Activity for JSON exports.
 
-The live monitor reads the latest local batch and its matching published investigation. The local JSON endpoint is [GET /api/latest](http://127.0.0.1:8088/api/latest). The **Run** button on a numbered case uses local Ollama with the optional AI dependencies. For offline access to all 14 practice reviews, run `python showcase.py`, extract the printed `practice.zip` and open `index.html`.
+The live monitoring API remains available at [GET /api/latest](http://127.0.0.1:8088/api/latest). The **Run** button on a numbered case uses local Ollama with the optional AI dependencies. For offline access to all 14 Level 1 practice reviews, run `python showcase.py`, extract the printed `practice.zip` and open `index.html`.
 
 ### Continuous monitoring
 

@@ -33,11 +33,11 @@ def level2_case(value):
 
 
 def level2_data(case):
-    if case not in ("patch","validation"):
+    if case not in ("catalog","patch","validation"):
         return run_demo(case)
-    from level2 import make_level2_case
+    from level2 import make_level2_case, LEVEL2_CASES
     with TemporaryDirectory() as temp:
-        bundle = Path(temp).resolve() / ("sample-15" if case=="patch" else "sample-16")
+        bundle = Path(temp).resolve() / f"sample-{LEVEL2_CASES.index(case)+1:02d}"
         make_level2_case(bundle, case)
         return read_batch(bundle)
 

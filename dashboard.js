@@ -8,9 +8,8 @@ const notice = byId("notice");
 const views = [...byId("views").querySelectorAll("button")];
 const causes = byId("causes");
 const steps = byId("steps");
-let request, report, approvalPackage, selectedView, lastLive, busy = false, showingAI = false;
+let request, report, approvalPackage, selectedView, busy = false, showingAI = false;
 let display = {};
-const lastReview = byId("last-review");
 for (const [id, label] of [["remediation", "Remediation"], ["approval", "Approval"]]) {
   const button = document.createElement("button");
   button.dataset.view = id;
@@ -82,17 +81,13 @@ function selectCase() {
   request?.abort();
   request = null;
   busy = false;
-  lastLive = null;
   showingAI = false;
   resetWorkspace();
-  const live = picker.value === "live";
   byId("workspace").hidden = true;
   byId("controls").hidden = false;
-  lastReview.hidden = live;
-  byId("ready").hidden = live;
-  run.textContent = live ? "Prepare approval" : "Run";
+  byId("ready").hidden = false;
+  run.textContent = "Run";
   history.replaceState(null, "", "/?case=" + picker.value);
-  if (live) loadMonitor();
 }
 
 function evidenceLink(id) {
@@ -265,7 +260,7 @@ function addStep(event) {
     verifier:"Checking possible causes against " + count + " records",
     verified:event.retry ? "More evidence needed. Checking again." : "Evidence review complete",
     remediation_planning:"Planning remediation", target_inspection:"Inspecting remediation targets", change_inspection:"Checking recent changes", contract_inspection:"Reading acceptance tests", remediation_generation:"Generating candidate fixes", remediation_generated:"Candidate fixes generated", counterfactual_validation:"Running isolated behavioral checks", bounded_repair_search:"Searching minimal source edits",
-    crt_validation:"Comparing schema repair candidates", fixrank_ranking:"Checking FixRank ranking",
+    crt_validation:"Comparing schema repair candidates", crt_patch_comparison:"Comparing isolated patch results", fixrank_ranking:"Checking FixRank ranking",
     remediation_verification:"Verifying proposed actions", remediation_selected:"Recommendation selected",
     risk_assessment:"Assessing risk and impact", approval_ready:"Preparing approval package"
   };
@@ -306,9 +301,9 @@ function showResult(html, ai = null) {
   resetWorkspace();
   byId("workspace").hidden = false;
   showingAI = Boolean(ai);
-  run.textContent = picker.value === "live" ? "Prepare approval" : "Run";
+  run.textContent = "Run";
   result.innerHTML = html;
-  byId("mode").textContent = picker.value === "live" ? "Live monitor" : ai ? "Complete · Ollama · " + ai.model : "Complete";
+  byId("mode").textContent = ai ? "Complete · Ollama · " + ai.model : "Complete";
   byId("waiting").hidden = true;
   view("result");
   if (!byId("package")) {
@@ -342,24 +337,6 @@ function showResult(html, ai = null) {
       finding.append(el("p","","The AI and the record checks disagree. A person should review this case."));
       byId("extra").prepend(finding);
     }
-  }
-}
-
-async function loadMonitor() {
-  request?.abort();
-  const current = request = new AbortController();
-  try {
-    const response = await fetch("/case/live", {signal:current.signal});
-    if (!response.ok) throw Error();
-    const html = await response.text();
-    if (request !== current || html === lastLive) return;
-    lastLive = html;
-    showResult(html);
-  } catch {
-    if (current !== request) return;
-    notice.textContent = "This result is unavailable. Please try again.";
-    lastLive = null;
-    byId("workspace").hidden = true;
   }
 }
 
@@ -411,7 +388,7 @@ async function investigate(revisionId = null, supplied = null) {
     resetWorkspace();
     byId("workspace").hidden = true;
     byId("ready").hidden = false;
-    run.textContent = picker.value === "live" ? "Prepare approval" : "Run";
+    run.textContent = "Run";
     notice.textContent = error.message === "409" ? "Another investigation is running. Please wait." :
       "Investigation interrupted. Check that Ollama is running with qwen2.5:7b and try again.";
   } finally {
@@ -422,11 +399,11 @@ async function investigate(revisionId = null, supplied = null) {
 
 picker.onchange = selectCase;
 run.onclick = () => busy ? selectCase() : investigate();
-lastReview.onclick = openLastReview;
 const richOption = el("option", "", "Case 15 · Config patch");
 richOption.value = "15";
 const group = picker.querySelector("optgroup");
 group.label = "16 demo cases";
+group.querySelector('[value="02"]').textContent = "Case 02 · Schema repair";
 group.append(richOption);
 const validationOption = el("option", "", "Case 16 · SQL repair");
 validationOption.value = "16";
@@ -436,9 +413,6 @@ const initial = initialParams.get("case");
 picker.value = [...picker.options].find(o => o.value === initial || o.dataset.legacy === initial)?.value || "01";
 selectCase();
 if(initialParams.get("review") === "latest") openLastReview();
-setInterval(() => {
-  if (picker.value === "live" && !busy && !approvalPackage && !document.hidden && !document.querySelector("details[open]")) loadMonitor();
-},10000);
 
 document.querySelector("main").addEventListener("click", event => {
   const citation = event.target.closest('a[href^="#"]');
@@ -534,8 +508,9 @@ function showApproval(pkg) {
   sectionList(panel,"What remains unknown",display.gaps);
   sectionList(panel,"Technical checks",v.checks.map(c => (c.passed ? "Passed — " : "Not passed — ")+c.check+". "+c.detail));
   if (pkg.fixrank) {
-    const rank = disclosure("FixRank · candidate ranking");
+    const rank = disclosure(pkg.fixrank.rankings.length ? "FixRank · "+plain(pkg.fixrank.training_category)+" ranking" : "FixRank · ranking unavailable");
     rank.append(el("p","",pkg.fixrank.limitation));
+    if (pkg.fixrank.ranking_scope) rank.append(el("p","",pkg.fixrank.ranking_scope));
     if (pkg.fixrank.rankings.length) {
       const options = [r,...pkg.alternatives];
       const list = el("ul","review-list");
@@ -545,17 +520,21 @@ function showApproval(pkg) {
       }
       rank.append(list,evidenceTags(pkg.fixrank.evidence_ids));
     } else rank.append(el("p","muted",pkg.fixrank.reason));
+    if (pkg.fixrank.missing_evidence?.length) sectionList(rank,"Missing evidence",pkg.fixrank.missing_evidence);
+    rank.open = true;
     panel.append(rank);
   }
   if (pkg.crt) {
-    const crt = disclosure("CRT · schema repair tests");
+    const crt = disclosure(pkg.crt.status === "completed" ? "CRT · "+(pkg.crt.scope === "patch" ? "patch candidate tests" : "schema repair tests") : "CRT · no applicable test");
+    crt.open = true;
     if (pkg.crt.trials?.length) {
       const labels = {keep_original:"Original schema", add_empty_field:"Add an empty field", rename_field:"Rename the declared field"};
       const checks = {schema_matches:"Schema matches",rows_preserved:"Rows preserved",contract_valid:"Field checks passed",total_reconciles:"Source total reconciles"};
       crt.append(el("p","",pkg.crt.limitation));
       for (const trial of pkg.crt.trials) {
         const entry = el("article","validation-test");
-        entry.append(el("h3","",labels[trial.fix]),el("span","badge "+(trial.status==="passed"?"supported":"weakened"),plain(trial.status)));
+        entry.append(el("h3","",labels[trial.fix] || trial.description || plain(trial.fix)),el("span","badge "+(trial.status==="passed"?"supported":"weakened"),plain(trial.status)));
+        if (trial.total != null) entry.append(el("p","",`Original ${trial.baseline_passed}/${trial.total} · proposed ${trial.candidate_passed}/${trial.total}`));
         if (trial.checks) sectionList(entry,"Checks",Object.entries(trial.checks).map(([key,passed])=>checks[key]+": "+(passed?"Pass":"Fail")));
         if (trial.reason) entry.append(el("p","muted",trial.reason));
         crt.append(entry);
@@ -631,7 +610,7 @@ function showApproval(pkg) {
     message.setAttribute("role","alert");
     const button=el("button","primary","Run further investigation");
     const input=el("input");
-    if (picker.value !== "live") {
+    {
       const extra = disclosure("Add evidence for this practice case");
       const label = el("label","","Additional JSON records");
       input.type="file"; input.accept=".json,application/json";
@@ -651,8 +630,6 @@ function showApproval(pkg) {
         extra.append(format);
       }
       approval.append(extra);
-    } else {
-      approval.append(el("p","muted","The agent will check the current records for this incident."));
     }
     button.onclick=async()=>{
       const file = input.files?.[0];
@@ -677,7 +654,7 @@ function showApproval(pkg) {
 }
 
 async function openLastReview() {
-  if(busy || picker.value === "live") return;
+  if(busy) return;
   const selected = picker.value;
   try {
     const response=await fetch("/level2/latest/"+selected);

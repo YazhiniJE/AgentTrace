@@ -34,7 +34,8 @@ class Level2Tests(unittest.TestCase):
                 self.assertFalse(saved['changes_applied'])
                 self.assertEqual(saved['investigation'], diagnosis)
                 self.assertTrue(set(saved['recommendation']['evidence_ids']) <= {r['id'] for r in saved['evidence']})
-                self.assertEqual(saved['recommendation']['action_type'], 'monitor' if case in ('quiet','demand') else 'investigate')
+                expected = {'quiet': 'monitor', 'demand': 'monitor', 'catalog': 'advisory_recovery'}
+                self.assertEqual(saved['recommendation']['action_type'], expected.get(case, 'investigate'))
                 self.assertIn('No changes applied',render(saved))
                 dest = export(saved,self.root/'exports')
                 self.assertEqual(json.loads((dest/'approval.json').read_text()),saved)
@@ -62,6 +63,16 @@ class Level2Tests(unittest.TestCase):
         self.assertEqual(trials['rename_field']['status'], 'passed')
         self.assertTrue(all(trials['rename_field']['checks'].values()))
         self.assertEqual(trials['rename_field']['computed_revenue'], 163000)
+        # A verified mapping can be ranked even when the absent field is
+        # still listed as an RCA gap. A failed CRT result cannot supply that evidence.
+        from fixrank.integration import rank_candidates
+        if package["fixrank"]["status"] == "ranked":
+            incomplete = copy.deepcopy(package["investigation"])
+            incomplete["diagnosis"]["missing_evidence"] = ["unit_price"]
+            ranking = rank_candidates(incomplete, [recommendation], crt=package["crt"])
+            self.assertEqual(ranking["status"], "ranked")
+            self.assertIn("ranking_scope", ranking)
+            self.assertEqual(rank_candidates(incomplete, [recommendation])["status"], "not_run")
         for change in ('unit', 'total', 'missing'):
             altered = copy.deepcopy(diagnosis)
             manifest = next(r['data'] for r in altered['evidence'] if r['source'] == 'source_manifest.json')

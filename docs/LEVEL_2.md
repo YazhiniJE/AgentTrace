@@ -20,7 +20,7 @@ ollama pull qwen2.5:7b
 .venv/bin/python showcase.py --serve
 ```
 
-Open <http://127.0.0.1:8088/>. Click Run on a numbered case to investigate and generate an approval package. Case 15 adds a captured configuration change, allowing the agent to propose an evidence-bound diff. Remediation displays the recommendation, supporting evidence, target, technical checks, risks, alternatives, validation and rollback. Approval displays the pending package and supports approve, reject and request further investigation. Open last review restores the latest saved package for a numbered case. The Live Monitor can also prepare a package for the published diagnosis.
+Open <http://127.0.0.1:8088/>. Click Run on a numbered case to investigate and generate an approval package. Case 02 contains a captured schema rename incident and Case 15 adds a captured configuration change. Remediation displays the recommendation, supporting evidence, target, technical checks, risks, alternatives, validation and rollback. Approval displays the pending package and supports approve, reject and request further investigation.
 
 The dashboard only listens on loopback. The reviewer name is self-entered for the local demonstration. A deployed multi-user service would need authenticated identities and role enforcement. Approval records a human decision, and the investigated systems remain read-only.
 
@@ -52,11 +52,11 @@ Each saved package contains embedded Level 1 diagnosis, evidence, recommendation
 
 The original `fixrank-crt` branch (commit `4eab622`) supplies FixRank, a 100-tree random forest, and CRT, a deterministic CSV schema candidate tester. FixRank retrains the same model from its 18 versioned synthetic examples with seed 42. The local scikit-learn dependency is installed by `./setup.sh`. The original pickle artifacts are unnecessary.
 
-After the existing verifier determines eligible options, FixRank scores the options that match a known training category. It abstains on incomplete, conflicting or unsupported diagnoses. Scores are ranking hints for the existing remediation selector, with no authority to promote rejected candidates. They are not independently calibrated success probabilities. Verified isolated patch outcomes still govern patch selection.
+After the existing verifier determines eligible options, FixRank scores the options that match a known training category. It abstains on conflicting or unsupported diagnoses and incomplete evidence, except that a passing CRT contract permits ranking the specific checked schema mapping while preserving any RCA evidence gaps. Scores are ranking hints for the existing remediation selector, with no authority to promote rejected candidates. They are not independently calibrated success probabilities. Verified isolated patch outcomes still govern patch selection.
 
 For a scoped schema incident with captured source, configuration and manifest, CRT compares the unchanged CSV, an empty-field addition and the declared rename. It rechecks the source hashes, producer semantics, schema, field constraints, row count and source revenue on in-memory copies. An existing schema-mapping recommendation must pass CRT. The SQL, Python and JSON counterfactual validators remain available for exact patch proposals. No system mutation is performed.
 
-The existing Remediation tab and printable package include expandable **FixRank · candidate ranking** and **CRT · schema repair tests** sections. Unavailable or inapplicable checks are identified explicitly. The JSON approval package and Activity trace record scores, checks and their evidence references. To see both components together, run the live schema alert walkthrough in the README.
+The existing Remediation tab and printable package include FixRank candidate ranking and CRT repair comparison sections. Unavailable or inapplicable checks are identified explicitly. The JSON approval package and Activity trace record scores, checks and their evidence references. Case 02 uses the captured commerce schema mismatch to demonstrate schema CRT. Case 16 exposes the existing isolated SQL acceptance results for each tested candidate through the CRT comparison. These are shared verification results, not separate independent executions.
 
 ## Optional remediation target snapshot
 

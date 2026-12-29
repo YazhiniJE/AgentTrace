@@ -54,7 +54,13 @@ def recommend(diagnosis, *, bundle=None, model=None, seconds=45, feedback='', pr
         event('contract_inspection',status=contract_status,evidence_ids=[r['id'] for r in contracts])
         options=candidates(diagnosis,snapshots)
         schema_recovery = schema_advice(diagnosis, options)
-        crt = {"status": "not_run", "reason": "Schema candidate testing requires a confirmed schema incident."}
+        crt = {"status": "not_run", "reason": "No captured data or acceptance contract supports a repair test for this incident."}
+        if diagnosis["decision"] != "real_incident":
+            crt["reason"] = "No confirmed technical incident to test."
+        elif diagnosis.get("conflicts") or not diagnosis["diagnosis"].get("primary_root_cause"):
+            crt["reason"] = "Resolve the cause before testing a repair."
+        elif snapshots and not contracts:
+            crt["reason"] = "A target revision is available, but no independent behavioral contract was supplied."
         if (diagnosis["decision"] == "real_incident" and diagnosis["diagnosis"]["domain"] == "Schema or data-contract change"
                 and diagnosis["diagnosis"]["primary_root_cause"] and not diagnosis.get("conflicts")
                 and diagnosis["diagnosis"]["confidence"] in ("medium", "high") and not diagnosis.get("partial")):
@@ -79,13 +85,32 @@ def recommend(diagnosis, *, bundle=None, model=None, seconds=45, feedback='', pr
         for key,verdict in checked.items():
             if verdict.get('counterfactual'):
                 trial=verdict['counterfactual'];event('counterfactual_validation',candidate=key,status=trial['status'],baseline_passed=trial['baseline_passed'],candidate_passed=trial['candidate_passed'],total=trial['total'])
-        return {'checked': checked}
+        crt = state["crt"]
+        if crt["status"] != "completed" and state["contracts"]:
+            trials = []
+            evidence_ids = set()
+            for candidate in state["options"]:
+                verdict = checked[candidate["id"]]
+                trial = verdict.get("counterfactual")
+                if trial:
+                    evidence_ids.update(verdict["evidence_ids"])
+                    trials.append({"fix": candidate["id"], "description": candidate["description"],
+                                   "status": trial["status"], "baseline_passed": trial["baseline_passed"],
+                                   "candidate_passed": trial["candidate_passed"], "total": trial["total"]})
+            if trials:
+                crt = {"scope": "patch", "status": "completed", "trials": trials,
+                       "evidence_ids": sorted(evidence_ids),
+                       "limitation": "Uses the existing isolated SQL, Python or configuration acceptance tests for each candidate."}
+                event("crt_patch_comparison", trials=trials, evidence_ids=crt["evidence_ids"])
+            else:
+                crt = dict(crt, reason="A captured acceptance contract was available, but no candidate met the execution prerequisites.")
+        return {'checked': checked, 'crt': crt}
     def select(state):
         eligible = [c for c in state['options'] if state['checked'][c['id']]['status'] != 'rejected']
         if not eligible:
             raise ValueError('No eligible advisory option')
         tested=[c for c in eligible if state['checked'][c['id']].get('behavioral_validation')=='passed']
-        fixrank = rank_candidates(diagnosis, eligible)
+        fixrank = rank_candidates(diagnosis, eligible, crt=state["crt"])
         event("fixrank_ranking", status=fixrank["status"], rankings=fixrank["rankings"],
               evidence_ids=fixrank.get("evidence_ids", []))
         selection_usage={'mode':'deterministic_verification_ranking','model_calls':0,'input_tokens':0,'output_tokens':0,'external_services':[]}

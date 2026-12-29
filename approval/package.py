@@ -41,8 +41,9 @@ def render(package):
         outcome += f'<details><summary>FixRank candidate ranking</summary><p>{quote(ranked["limitation"])}</p>{entries(items or [ranked.get("reason", "No ranking")])}<p>{refs(ranked.get("evidence_ids", []))}</p></details>'
     if package.get("crt"):
         crt = package["crt"]
-        items = [f'{row["fix"].replace("_", " ")} — {row["status"]}' for row in crt.get("trials", [])]
-        outcome += f'<details><summary>CRT schema repair tests</summary><p>{quote(crt.get("limitation", crt.get("reason")))}</p>{entries(items)}<p>{refs(crt.get("evidence_ids", []))}</p><pre>{quote(json.dumps(crt.get("trials", []),indent=2))}</pre></details>'
+        items = [f'{row.get("description", row["fix"].replace("_", " "))} — {row["status"]}' for row in crt.get("trials", [])]
+        heading = "CRT patch candidate tests" if crt.get("scope") == "patch" else "CRT schema repair tests"
+        outcome += f'<details><summary>{heading}</summary><p>{quote(crt.get("limitation", crt.get("reason")))}</p>{entries(items)}<p>{refs(crt.get("evidence_ids", []))}</p><pre>{quote(json.dumps(crt.get("trials", []),indent=2))}</pre></details>'
     if package.get('counterfactual'):
         experiment = package['counterfactual']
         outcome += '<section><h2>Isolated counterfactual experiment</h2><p>'+quote(experiment['limitation'])+'</p><p>Minimal restoring sets</p>'+entries(experiment['minimal_restoring_sets'])+'<pre>'+quote(json.dumps(experiment['trials'],indent=2))+'</pre></section>'
