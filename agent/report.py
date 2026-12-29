@@ -46,6 +46,8 @@ def render(package, *, inline=False):
     <p>{text(package["severity_justification"]["claim"])} · {links(package["severity_justification"]["evidence_ids"])}</p></section>
     <section><h2>What remains unknown</h2>{items(d["missing_evidence"],text)}</section>
     <p class="gate">Read-only investigation · no changes applied · remediation is outside Level 01.</p>"""
+    if package.get("status") == "timeout":
+        summary = "<p><strong>Partial report. Verification timed out.</strong> The decision reflects independent evidence checks.</p>" + summary
     if package.get("conflicts"):
         summary += "<section><h2>Evidence conflicts and competing causes</h2>" + items(
             package["conflicts"], lambda c: text(c["claim"]) + " · " + links(c["evidence_ids"])

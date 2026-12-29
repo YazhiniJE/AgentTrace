@@ -84,6 +84,46 @@ class LangGraphTests(unittest.TestCase):
     def schema_bundle(self):
         return Path(run_batch(self.session,2,"schema")["run"])
 
+    def test_timeout_keeps_checked_candidates_without_fallback(self):
+        def respond(prompt, payload):
+            if payload["candidate_hypotheses"]:
+                raise TimeoutError("private provider details")
+            return schema_response(prompt, payload)
+
+        report = investigate_llm(self.schema_bundle(), "test", llm=ScriptedModel(respond),
+                                 allow_fallback=True)
+        self.assertEqual(report["status"], "timeout")
+        self.assertTrue(report["partial"])
+        from agent.report import render
+        self.assertIn("Verification timed out", render(report))
+        self.assertEqual(report["timeout_reason"], "timeout")
+        self.assertEqual(report["usage"]["model_calls"], 2)
+        self.assertEqual(len(report["hypotheses"]), 2)
+        self.assertTrue(report["evidence"])
+        self.assertIsNone(report["diagnosis"]["primary_root_cause"])
+        self.assertIsNone(report["model_classification"])
+        self.assertNotIn("private provider details", json.dumps(report))
+
+    def test_investigation_deadline_preserves_reads(self):
+        with patch("agent.llm_graph.ModelClient.remaining", return_value=0):
+            report = investigate_llm(self.schema_bundle(), "test", llm=ScriptedModel(schema_response))
+        self.assertEqual(report["timeout_reason"], "deadline")
+        self.assertEqual(report["usage"]["model_calls"], 0)
+        self.assertTrue(report["evidence"])
+        self.assertFalse(report["diagnosis"]["causal_chain"])
+
+    def test_duplicate_and_extra_arguments(self):
+        def respond(prompt, payload):
+            response = schema_response(prompt, payload)
+            if "hypotheses" in response:
+                response["requests"] = [{"tool":"query_logs"}, {"tool":"get_metrics", "path":"elsewhere"},
+                                        {"tool":"get_recent_changes"}]
+            return response
+
+        report = investigate_llm(self.schema_bundle(), "test", llm=ScriptedModel(respond))
+        self.assertEqual(sum(t.get("tool") == "query_logs" for t in report["trace"]), 1)
+        self.assertIn({"kind":"blocked_tool_arguments","tool":"get_metrics"}, report["guardrails"]["flags"])
+
     def test_partial_json_never_publishes_unfinished_or_nested_items(self):
         from agent.llm_graph import complete_items
         item = {"statement":'A "}" in a field'}
