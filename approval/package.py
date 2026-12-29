@@ -3,7 +3,7 @@ import json
 from html import escape
 from pathlib import Path
 from agent.report import render as diagnosis_html
-from agent.plain import recommended_fix, source_name, verification_label
+from agent.plain import recommended_fix, schema_checked, source_name, verification_label
 
 
 def render(package):
@@ -26,7 +26,7 @@ def render(package):
                       f'<h3>Outstanding evidence</h3>{entries(followup["missing_evidence"])}</section>')
     outcome = f'''<section><h2>Level 2 recommendation</h2><p><strong>{quote(recommended_fix(package))}</strong></p>
     <p>Proposed only. No changes applied.</p><p>Rationale {quote(proposal.get('rationale',package['investigation']['diagnosis']['what_went_wrong']))}</p><p>Target component {quote(target['component'])}, repository {quote(target['repository'])}, file {quote(target['path'])}, revision {quote(target['revision'])}</p>
-    <p>{quote(verification_label(verified))} · Risk {quote(risk['level'])} · Review {quote(approval['status'].replace('_',' '))} · Revision {quote(approval['revision'])}</p><p>{refs(proposal['evidence_ids'])}</p>
+    <p>{quote(verification_label(verified, schema_checked=schema_checked(package)))} · Risk {quote(risk['level'])} · Review {quote(approval['status'].replace('_',' '))} · Revision {quote(approval['revision'])}</p><p>{refs(proposal['evidence_ids'])}</p>
     <details><summary>Proposed diff and technical verification</summary><pre>{quote(proposal['proposed_diff'] or 'No exact patch available')}</pre>{entries([c['check']+': '+c['detail'] for c in verified['checks']])}</details>
     <details><summary>Risks and impacted components</summary>{entries(risk['risks'])}{entries(risk['observed_components']+risk['potential_downstream'])}<p>{refs(risk['evidence_ids'])}</p></details>
     <details><summary>Validation and rollback</summary>{entries(verified['validation_plan'])}<p>{quote(verified['rollback'])}</p>{entries(proposal.get('preconditions',[]))}</details>
@@ -35,6 +35,14 @@ def render(package):
     if verified.get('counterfactual'):
         experiment=verified['counterfactual']
         outcome += f'<section><h2>Isolated counterfactual validation</h2><p>Current behavior: {quote(experiment["baseline_passed"])} of {quote(experiment["total"])} acceptance cases. Proposed behavior: {quote(experiment["candidate_passed"])} of {quote(experiment["total"])}. {quote(experiment["limitation"])}</p><details><summary>Measured outputs</summary><pre>{quote(json.dumps(experiment,indent=2))}</pre></details></section>'
+    if package.get("fixrank"):
+        ranked = package["fixrank"]
+        items = [f'{row["fix"].replace("_", " ")} — model score {row["model_score"]}/100' for row in ranked["rankings"]]
+        outcome += f'<details><summary>FixRank candidate ranking</summary><p>{quote(ranked["limitation"])}</p>{entries(items or [ranked.get("reason", "No ranking")])}<p>{refs(ranked.get("evidence_ids", []))}</p></details>'
+    if package.get("crt"):
+        crt = package["crt"]
+        items = [f'{row["fix"].replace("_", " ")} — {row["status"]}' for row in crt.get("trials", [])]
+        outcome += f'<details><summary>CRT schema repair tests</summary><p>{quote(crt.get("limitation", crt.get("reason")))}</p>{entries(items)}<p>{refs(crt.get("evidence_ids", []))}</p><pre>{quote(json.dumps(crt.get("trials", []),indent=2))}</pre></details>'
     if package.get('counterfactual'):
         experiment = package['counterfactual']
         outcome += '<section><h2>Isolated counterfactual experiment</h2><p>'+quote(experiment['limitation'])+'</p><p>Minimal restoring sets</p>'+entries(experiment['minimal_restoring_sets'])+'<pre>'+quote(json.dumps(experiment['trials'],indent=2))+'</pre></section>'

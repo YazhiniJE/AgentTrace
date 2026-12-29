@@ -142,10 +142,12 @@ def recommended_fix(package):
     return fallback
 
 
-def verification_label(verification):
+def verification_label(verification, *, schema_checked=False):
     if verification["status"] == "supported_advice":
         if verification.get("behavioral_validation") == "passed":
             return "Backed by evidence and tested in isolation"
+        if schema_checked:
+            return "Backed by evidence; captured schema mapping tested"
         return "Backed by evidence, not yet tested"
     return clean_label(verification["status"]).capitalize()
 
@@ -159,8 +161,16 @@ def remaining_gaps(package):
         if not proposal["target"].get("revision"):
             gaps.append("The deployed revision is unknown.")
         if package["verification"].get("behavioral_validation") == "not_run":
-            gaps.append("No behavioral validation has been run.")
+            gaps.append("The proposed pipeline change has not been behaviorally tested."
+                        if schema_checked(package) else "No behavioral validation has been run.")
     return list(dict.fromkeys(gaps))
+
+
+def schema_checked(package):
+    """CRT validates the data mapping, while executable patch tests remain separate."""
+    return (package["recommendation"]["action_type"] == "advisory_recovery"
+            and any(trial["fix"] == "rename_field" and trial["status"] == "passed"
+                    for trial in package.get("crt", {}).get("trials", [])))
 
 
 def describe(record):

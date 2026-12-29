@@ -265,6 +265,7 @@ function addStep(event) {
     verifier:"Checking possible causes against " + count + " records",
     verified:event.retry ? "More evidence needed. Checking again." : "Evidence review complete",
     remediation_planning:"Planning remediation", target_inspection:"Inspecting remediation targets", change_inspection:"Checking recent changes", contract_inspection:"Reading acceptance tests", remediation_generation:"Generating candidate fixes", remediation_generated:"Candidate fixes generated", counterfactual_validation:"Running isolated behavioral checks", bounded_repair_search:"Searching minimal source edits",
+    crt_validation:"Comparing schema repair candidates", fixrank_ranking:"Checking FixRank ranking",
     remediation_verification:"Verifying proposed actions", remediation_selected:"Recommendation selected",
     risk_assessment:"Assessing risk and impact", approval_ready:"Preparing approval package"
   };
@@ -532,6 +533,37 @@ function showApproval(pkg) {
   panel.append(evidenceTags(r.evidence_ids));
   sectionList(panel,"What remains unknown",display.gaps);
   sectionList(panel,"Technical checks",v.checks.map(c => (c.passed ? "Passed — " : "Not passed — ")+c.check+". "+c.detail));
+  if (pkg.fixrank) {
+    const rank = disclosure("FixRank · candidate ranking");
+    rank.append(el("p","",pkg.fixrank.limitation));
+    if (pkg.fixrank.rankings.length) {
+      const options = [r,...pkg.alternatives];
+      const list = el("ul","review-list");
+      for (const row of pkg.fixrank.rankings) {
+        const option = options.find(c=>c.id===row.candidate_id);
+        list.append(el("li","",`${option?.description || plain(row.fix)} — model score ${row.model_score}/100`));
+      }
+      rank.append(list,evidenceTags(pkg.fixrank.evidence_ids));
+    } else rank.append(el("p","muted",pkg.fixrank.reason));
+    panel.append(rank);
+  }
+  if (pkg.crt) {
+    const crt = disclosure("CRT · schema repair tests");
+    if (pkg.crt.trials?.length) {
+      const labels = {keep_original:"Original schema", add_empty_field:"Add an empty field", rename_field:"Rename the declared field"};
+      const checks = {schema_matches:"Schema matches",rows_preserved:"Rows preserved",contract_valid:"Field checks passed",total_reconciles:"Source total reconciles"};
+      crt.append(el("p","",pkg.crt.limitation));
+      for (const trial of pkg.crt.trials) {
+        const entry = el("article","validation-test");
+        entry.append(el("h3","",labels[trial.fix]),el("span","badge "+(trial.status==="passed"?"supported":"weakened"),plain(trial.status)));
+        if (trial.checks) sectionList(entry,"Checks",Object.entries(trial.checks).map(([key,passed])=>checks[key]+": "+(passed?"Pass":"Fail")));
+        if (trial.reason) entry.append(el("p","muted",trial.reason));
+        crt.append(entry);
+      }
+      crt.append(evidenceTags(pkg.crt.evidence_ids));
+    } else crt.append(el("p","muted",pkg.crt.reason));
+    panel.append(crt);
+  }
   if (v.counterfactual) {
     const experiment=v.counterfactual;
     const proof=el("section","validation-proof");
@@ -564,7 +596,8 @@ function showApproval(pkg) {
   card.append(el("span","badge "+(a.status === "approved" ? "supported" : "pending"),plain(a.status)),
               el("h3","","Package revision "+a.revision));
   const overview=el("div","approval-overview");
-  const validationText=v.counterfactual?`${v.counterfactual.candidate_passed}/${v.counterfactual.total} supplied acceptance cases passed in isolation` : "No measured behavioral validation available";
+  const validationText=v.counterfactual?`${v.counterfactual.candidate_passed}/${v.counterfactual.total} supplied acceptance cases passed in isolation` :
+    display.schema_checked ? "CRT schema mapping passed on captured data; pipeline behavior remains untested." : "No measured behavioral validation available";
   for(const [label,value] of [["What broke",pkg.investigation.incident.affected_component||"Unknown"],["Proposed action",result.querySelector(".next p").textContent],["Validation",validationText],["Action risk",plain(risk.level)+" — "+(risk.risks[0]||"Review impact")]]){
     const block=el("div");block.append(el("span","kicker",label),el("p","",value));overview.append(block);
   }

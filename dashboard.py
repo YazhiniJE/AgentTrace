@@ -15,7 +15,7 @@ from agent.evidence import EvidenceStore, latest_bundle
 from agent.monitor import lookup
 from agent.publication import publication_issue
 from agent.plain import (facts as evidence_facts, measured_cause, recommended_fix,
-                         remaining_gaps, source_name, usage_label, verification_label)
+                         remaining_gaps, schema_checked, source_name, usage_label, verification_label)
 from showcase import CASES
 from agent.report import render as review
 
@@ -200,7 +200,8 @@ def review_panel(package, approval=None):
     display = {"tags": {row["id"]: source_name(row["source"]) for row in (approval or package)["evidence"]}}
     if approval:
         display.update(
-            verification=verification_label(approval["verification"]),
+            verification=verification_label(approval["verification"], schema_checked=schema_checked(approval)),
+            schema_checked=schema_checked(approval),
             alternatives=[verification_label(c["verification"]) for c in approval["alternatives"]],
             gaps=remaining_gaps(approval),
             method=usage_label(approval["usage"]["remediation"]["mode"]),

@@ -48,6 +48,16 @@ For practice cases, **Add evidence for this practice case** accepts a sanitized 
 
 Each saved package contains embedded Level 1 diagnosis, evidence, recommendation, alternatives, technical checks, action risks and dependency impact, validation and rollback, trace, usage, and review history. JSON, standalone human-readable HTML, trace and usage are exported together. The model usage is declared separately for RCA and remediation. No system change is applied or authorized by the agent.
 
+### FixRank and CRT integration
+
+The original `fixrank-crt` branch (commit `4eab622`) supplies FixRank, a 100-tree random forest, and CRT, a deterministic CSV schema candidate tester. FixRank retrains the same model from its 18 versioned synthetic examples with seed 42. The local scikit-learn dependency is installed by `./setup.sh`. The original pickle artifacts are unnecessary.
+
+After the existing verifier determines eligible options, FixRank scores the options that match a known training category. It abstains on incomplete, conflicting or unsupported diagnoses. Scores are ranking hints for the existing remediation selector, with no authority to promote rejected candidates. They are not independently calibrated success probabilities. Verified isolated patch outcomes still govern patch selection.
+
+For a scoped schema incident with captured source, configuration and manifest, CRT compares the unchanged CSV, an empty-field addition and the declared rename. It rechecks the source hashes, producer semantics, schema, field constraints, row count and source revenue on in-memory copies. An existing schema-mapping recommendation must pass CRT. The SQL, Python and JSON counterfactual validators remain available for exact patch proposals. No system mutation is performed.
+
+The existing Remediation tab and printable package include expandable **FixRank · candidate ranking** and **CRT · schema repair tests** sections. Unavailable or inapplicable checks are identified explicitly. The JSON approval package and Activity trace record scores, checks and their evidence references. To see both components together, run the live schema alert walkthrough in the README.
+
 ## Optional remediation target snapshot
 
 Add `remediation_targets.json` to an authorized normalized incident bundle only when actual current and prior source/configuration snapshots are available and approved for local inspection. Use the exact batch/component identity and captured revision identifiers. The corresponding `changes.json` record must establish the revision transition, linked to the cited root-cause evidence or a one-field JSON delta independently corroborated by an observed deviation before the failure. Example for a synthetic configuration change:
