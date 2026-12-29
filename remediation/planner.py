@@ -23,6 +23,8 @@ def candidates(diagnosis, snapshots):
                     rationale=d.get('primary_root_cause') or 'The current evidence does not establish a unique technical cause.',
                     preconditions=['Confirm ownership and current target state before any engineer action.'] if action in ('advisory_recovery','proposed_patch') else [],
                     status='proposed_not_applied', **extra)
+    if diagnosis.get('status') == 'timeout' or diagnosis.get('partial'):
+        return [make('investigate', 'investigate', 'Complete the interrupted diagnosis and confirm the affected resource before deciding on remediation.', ids or signals)]
     if diagnosis['decision'] in ('no_signal', 'technical_false_alarm'):
         return [make('monitor', 'monitor', 'Continue monitoring and reconcile the next output with its source.', ids or signals)]
     check = make('investigate', 'investigate', 'Obtain the missing or contradictory evidence and confirm the failing resource before proposing a change.', ids or signals)

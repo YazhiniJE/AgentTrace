@@ -1,6 +1,6 @@
 # AgentTrace
 
-**SHAASTRA 2027 · IIT Madras–FedEx Self-Healing Platform Hackathon · Level 1**
+**SHAASTRA 2027 · IIT Madras–FedEx Self-Healing Platform Hackathon · Level 2**
 
 **Team: IoTriple**
 
@@ -8,22 +8,8 @@
 
 AgentTrace investigates abnormal signals from data platforms. It follows dependencies, compares operational records, tests competing explanations and produces a diagnosis with citations for an engineer to review. The investigator has read-only access to the evidence. It never applies a repair.
 
-[Submission materials](#submission-materials) · [Run a demo](#run-a-demo) · [Dashboard](#dashboard) · [Model setup](#model-setup) · [Inputs](#inputs) · [Outputs](#outputs) · [Tests](#tests) · [Limitations](#limitations)
 
-## Submission materials
-
-| Required deliverable | Location / reproduction |
-|---|---|
-| 1. Presentation (PPT or PDF) | Submit the final presentation with the competition entry. |
-| 2. Source code | This repository: [AgentTrace](https://github.com/YazhiniJE/AgentTrace). |
-| 3. README | This page contains installation, execution, input, output and testing instructions. |
-| 4. Demonstration video | Submit the team's recorded dashboard walkthrough with the competition entry. |
-| 5. Sample incident inputs and supporting datasets | [Synthetic orders](data/orders.csv), [telemetry examples](examples/), [benchmark cases](benchmarks/cases.json), and the generated 14-case practice suite. |
-| 6. Diagnosis reports, evidence and investigation traces | Generate `practice.zip` with `python showcase.py`; use the dashboard for a real local-model run and download its diagnosis, trace and usage files. |
-| 7. Technical design document (maximum four pages) | [Technical Design Document (DOCX)](docs/Technical%20Design%20Document.docx); [engineering design reference](DESIGN.md). Confirm the page count in the final submission format. |
-| 8. AI usage declaration | [Usage and reproduction guide](docs/MEMBER_4.md#usage-declaration), [model evaluation and handoff](MEMBER3_HANDOFF.md), and the per-run `usage.json` exports. Attach final measurements from the submission run. |
-
-The presentation and demo recording are separate submission artifacts; they are not included in this repository. All scenario data is synthetic. Level 1 stops at diagnosis and engineer review; no automatic remediation is executed.
+[Level 2 technical design](docs/LEVEL_2_TECHNICAL_DESIGN.docx) · [Evaluation results](docs/LEVEL_2_EVALUATION.md) · [Level 1 reliability audit](LEVEL1_FINAL_AUDIT.md) · [Run a demo](#run-a-demo)
 
 ## Run a demo
 
@@ -162,11 +148,19 @@ Use one directory per execution. Only `alerts.json` is required. Missing evidenc
 | `observations.json`, `changes.json` | Typed comparisons and timestamped changes |
 | `code_snapshot.json`, `past_incidents.json` | Sanitized code metadata and prior execution records |
 
-Use technical IDs, matching execution keys and ISO timestamps. Naive times assume UTC. The first alert anchors a 15-minute correlation window unless selected explicitly. Identical alerts collapse. Conflicting copies of an ID invalidate the input. Use regular, unlinked files up to 1,000,000 bytes and at most 250 alerts. After three failed watcher attempts, correct the input and replay it with `--bundle`.
+Use technical IDs, matching execution keys and ISO timestamps. Naive times assume UTC. The first alert anchors a 15-minute correlation window unless selected explicitly. Identical alerts collapse. Conflicting copies of an ID invalidate the input. Use regular, unlinked files up to 1,000,000 bytes and at most 250 alerts. Publish `alerts.json` last by atomic replacement. The watcher waits for it and retries a failed version three times. Replace the alert file after correcting the bundle or replay it with `--bundle`.
+
+### Verifying the published result
+
+A revenue-drop alert can be cleared only when the published batch, delivered CSV, manifest and metrics reconcile. The reader independently totals completed orders using whole-unit prices. For a whole-unit ledger with an `amount` column, set `data_contract.aggregation` to `sum_amount` in `platform.json`. Other aggregation rules require an adapter. Missing or contradictory proof leaves the alert unresolved. A truncated evidence read also prevents high confidence.
+
+For a reproducible check, run `python -m unittest discover -s tests -p test_audit_regressions.py`. The tests use temporary synthetic batches and include empty reports, unrelated steps, two independent failures and a late alert.
 
 ### Shared telemetry stream
 
 Each JSON line describes one monitoring window with `batch_id`, `timestamp`, component `steps` and a numeric `signal`. Rules are `max`, `min` or `equals`. Include actual evidence from the same window. Use the [stream contract](docs/STREAM.md) to map other platforms without registering an industry. A new measurement may require updates to [normalization](agent/telemetry.py), [comparisons](agent/measurements.py) and [playbooks](agent/playbooks.json). Keep ground truth separate and test unseen names, healthy inputs and conflicting records.
+
+Use acyclic step dependencies and nonnegative integer record counts. Supply optional `criticality` on a step for impact assessment. The stream skips duplicate snapshots within the last 1,024 processed alerts in the current process. Updated evidence creates a new snapshot. Unknown paired sensor readings are omitted with an `unsupported_observation` flag. Invalid identities and future timestamps still reject the snapshot.
 
 ### Representative failures
 

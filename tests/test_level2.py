@@ -39,6 +39,14 @@ class Level2Tests(unittest.TestCase):
                 dest = export(saved,self.root/'exports')
                 self.assertEqual(json.loads((dest/'approval.json').read_text()),saved)
 
+    def test_partial_timeout_does_not_promote_remediation(self):
+        diagnosis,_=run_case('demand')
+        diagnosis.update(status='timeout',partial=True,timeout_reason='deadline')
+        saved=recommend(diagnosis)
+        self.assertEqual(saved['recommendation']['action_type'],'investigate')
+        self.assertEqual(saved['verification']['status'],'insufficient_evidence')
+        self.assertFalse(saved['changes_applied'])
+
     def test_approval_revision_and_persistence(self):
         _, pkg = run_case('incomplete')
         a = self.store.create(pkg,'practice:incomplete')['approval']

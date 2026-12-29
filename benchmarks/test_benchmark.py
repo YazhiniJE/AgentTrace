@@ -9,6 +9,22 @@ from .run import MODELS, PROMPTS, ROOT, inputs, local_format, run_one, sanitize
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_targeted_live_selection(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from . import verification_live as live
+
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp) / "run"
+            args = ["verification_live", str(out), "--cases", "demand", "schema", "demand"]
+            with patch("sys.argv", args), patch.object(live, "fresh_cases") as fresh, patch.object(
+                    live, "investigate", side_effect=live.ModelFailure("offline")) as run:
+                live.main()
+                self.assertEqual([c.args[0] for c in run.call_args_list], ["demand", "schema"])
+                fresh.assert_not_called()
+                with self.assertRaises(FileExistsError):
+                    live.main()
+
     def test_staged_inputs(self):
         tasks = list(inputs())
         self.assertEqual(len(tasks), 8)

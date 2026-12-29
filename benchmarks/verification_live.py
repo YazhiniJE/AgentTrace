@@ -66,6 +66,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--group", choices=("all","practice","fresh","schema"), default="all")
+    parser.add_argument("--cases", nargs="+", choices=(*showcase.CASES, "schema"),
+                        help="Run only these named cases in order, overriding --group")
     args = parser.parse_args()
     out = args.output
     out.mkdir(parents=True, exist_ok=False)
@@ -74,7 +76,9 @@ def main():
         tasks.update(dict.fromkeys(showcase.CASES))
     if args.group in ("all","schema"):
         tasks["schema"] = None
-    if args.group in ("all","fresh"):
+    if args.cases:
+        tasks = dict.fromkeys(args.cases)
+    elif args.group in ("all","fresh"):
         cases = fresh_cases()
         (out/"key.json").write_text(json.dumps({k:v for k,_,v in cases}, indent=2))
         tasks.update({k:s for k,s,_ in cases})
@@ -84,13 +88,16 @@ def main():
             result = investigate(case, snapshot)
             usage = result["usage"]
             if (usage["mode"] != "langgraph_llm" or usage["test_model_injected"]
-                    or usage["external_services"] or (case != "quiet" and not usage["model_calls"])):
+                    or usage["external_services"] or (case != "quiet" and not usage["model_calls"] and result.get("status") != "timeout")):
                 raise RuntimeError("Unexpected inference path")
+            result["blocked_requests"] = sum(
+                flag["kind"] in ("blocked_tool_arguments", "blocked_tool_request")
+                for flag in result["guardrails"]["flags"])
         except ModelFailure as exc:
             result = dict(error=str(exc))
         result["elapsed"] = round(time.monotonic()-start, 3)
         (out/(case+".json")).write_text(json.dumps(result, indent=2))
-        print(case, result.get("decision",result.get("error")), result["elapsed"], flush=True)
+        print(case, result.get("status", "error" if "error" in result else "complete"), result.get("decision",result.get("error")), result["elapsed"], flush=True)
 
 
 if __name__ == "__main__":

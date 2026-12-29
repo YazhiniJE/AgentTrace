@@ -59,6 +59,8 @@ class LocalPlanner:
         try:
             with opener.open(request, timeout=max(0.1, min(10, deadline_seconds))) as res:
                 result = json.loads(res.read(100_000))
+            if not isinstance(result, dict) or not isinstance(result.get("usage", {}), dict):
+                raise ValueError("Invalid model envelope")
             usage = result.get("usage", {})
             if "prompt_tokens" not in usage or "completion_tokens" not in usage:
                 self.token_counts_known = False

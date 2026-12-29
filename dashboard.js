@@ -326,6 +326,10 @@ function showResult(html, ai = null) {
     return;
   }
   report = JSON.parse(byId("package").content.textContent);
+  if (report.status === "timeout" || report.partial) {
+    byId("mode").textContent = "Partial investigation · " + (ai?.model || "Review required");
+    notice.textContent = "Investigation stopped at its time budget. Available evidence was retained and further investigation is required.";
+  }
   const facts = JSON.parse(byId("facts").content.textContent);
   byId("elapsed").textContent = (report.usage.wall_seconds ?? "—") + " s";
   evidenceList(facts);

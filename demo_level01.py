@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 
 from main import run_batch, start_session
-from simulator.incidents import DOMAINS, PROBES, simulate
+from simulator.incidents import DOMAINS, PROBES
 from simulator.scenarios import SCENARIOS
 from agent.cli import add_model_flags, run_investigation
 from agent.report import save
