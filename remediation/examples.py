@@ -15,7 +15,7 @@ def make_patch_case(bundle):
         'current':'{\n  "library_major": 7\n}\n','previous':'{\n  "library_major": 6\n}\n'}]))
 
 
-def make_validation_case(bundle):
+def make_validation_case(bundle, *, followup=False):
     """A novel filter regression with a separately supplied acceptance contract."""
     from agent.stream import convert
     from agent.evidence import FILES
@@ -35,5 +35,14 @@ def make_validation_case(bundle):
     tests=[]
     for rows in [[[1,3],[2,4],[3,4],[4,9]], [[10,0],[11,4],[12,8]], [[21,2],[22,7],[23,9]]]:
         tests.append({'input':{'inventory':{'columns':['sku','quantity'],'rows':rows}},'expected':[[r[0]] for r in rows if r[1]>=4]})
+    if followup:
+        # Separately authored synthetic acceptance examples, withheld from
+        # the initial review and from both candidate generators.
+        for rows, expected in [
+            ([[30, 4], [31, 4]], [[30], [31]]),
+            ([[42, 3], [41, 1]], []),
+            ([[53, 8], [52, 4], [51, 2]], [[52], [53]]),
+        ]:
+            tests.append({'input':{'inventory':{'columns':['sku','quantity'],'rows':rows}},'expected':expected})
     contract={k:target[k] for k in ('component','batch_id','repository','path','current_revision')};contract.update(kind='sql',spec={},cases=tests)
     (bundle/'remediation_validation.json').write_text(json.dumps([contract]))

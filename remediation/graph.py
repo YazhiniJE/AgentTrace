@@ -15,6 +15,8 @@ def recommend(diagnosis, *, bundle=None, model=None, seconds=45, feedback='', pr
     from typing import TypedDict
     started = time.monotonic()
     diagnosis = copy.deepcopy(diagnosis)
+    # The embedded investigation is part of this Level 2 package.
+    diagnosis.get("review", {}).pop("level_02_remediation", None)
     trace = []
     def event(stage, **values):
         row = dict(stage=stage, **values)

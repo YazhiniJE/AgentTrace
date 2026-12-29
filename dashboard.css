@@ -23,7 +23,8 @@ button:hover:not(:disabled),select:hover {border-color:#8393a4}
 button:disabled,select:disabled {cursor:default;opacity:.6}
 .primary {background:var(--mint);color:#092721;border-color:transparent}
 .primary:hover:not(:disabled) {background:#abf0dd}
-.primary:not(:disabled)::before {content:"";display:inline-block;border:5px solid transparent;border-left:8px solid currentColor;border-right:0;margin-right:9px}
+#run:not(:disabled)::before {content:"";display:inline-block;border:5px solid transparent;border-left:8px solid currentColor;border-right:0;margin-right:9px}
+.approve::before {content:"";display:inline-block;width:6px;height:11px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 10px 2px 2px}
 :focus-visible {outline:2px solid var(--mint);outline-offset:3px}
 #ready,#workspace,section {border:1px solid var(--edge);border-radius:16px;background:var(--panel)}
 #ready {padding:clamp(44px,10vh,108px) 18px;text-align:center}
@@ -62,14 +63,17 @@ time {font-variant-numeric:tabular-nums}
 .status {color:var(--amber);font-weight:600;font-size:14px;gap:8px}
 .good .status,.waiting .status {color:var(--mint)}
 .status span {display:grid;place-items:center;width:19px;height:19px;border:1.5px solid;border-radius:50%;font-size:12px}
-.card h1 {margin:12px 0 8px}
+.card h1 {margin:0 0 20px}
+.card h2 {font-size:14px;margin-bottom:5px;color:var(--muted)}
 .card p {max-width:70ch;color:#c2cdd8}
-dl {display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:14px;margin:22px 0}
+dl {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}
+.card dl {grid-template-columns:repeat(2,minmax(0,1fr))}
 dt,.kicker,small {color:var(--muted);font-size:13px}
 dd {font-size:16px;font-weight:600;margin-top:3px}
 dd:first-letter {text-transform:uppercase}
 .next {padding:15px 18px;background:#182b2c;border-left:3px solid #65c7af;border-radius:0 9px 9px 0}
 .next h2 {color:var(--mint);font-size:14px;margin-bottom:3px}
+.next button {margin-top:14px}
 .assessment {flex-wrap:wrap;font-size:14px;margin:0 0 18px}
 .assessment p {width:100%;color:var(--amber)}
 .panels {margin-top:22px}
@@ -98,11 +102,9 @@ pre {background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere;padding:16
 .weakened {color:#f6ca8b;background:#3b2f22}
 .ruled_out {color:#ffb2ad;background:#402729}
 .reason {margin-top:6px;color:#bdc8d3;font-size:14px;max-width:76ch}
-.fact {display:grid;grid-template-columns:84px minmax(0,1fr);font-size:14px;align-items:baseline;padding:12px 15px;margin-top:12px;background:#1c2530;border-radius:9px;color:#cdd7df}
-.fact details {border:0;padding:0}
-.fact summary {display:inline-flex;color:var(--muted);font-size:13px;padding:6px 0 0}
-.fact a,.fact details span {display:block}
-.fact details a,.fact details span {margin-top:6px}
+.evidence-tag {display:inline-flex;align-items:center;padding:3px 10px;border-radius:14px;background:#203345;border:1px solid #344c63;color:#c1def9;font-size:13px;font-weight:550;text-decoration:none;line-height:1.4}
+.evidence-tag:hover,.evidence-tag:focus-visible {border-color:var(--mint);color:var(--mint)}
+#activity .evidence-tag,.review-card .evidence-tag {margin:3px 2px}
 #causes>details {margin-top:14px}
 #evidence summary {display:grid;grid-template-columns:135px minmax(0,1fr) 12px;font-size:14px}
 #evidence details:focus-within summary {color:var(--mint)}
@@ -122,25 +124,31 @@ nav {flex-wrap:wrap}
   select {width:60%}
   #controls {gap:8px}
   #controls button {flex:1;padding:9px 5px;font-size:13px}
-  #views {padding:0 14px;gap:0;justify-content:space-between}
-  #views button {font-size:13px}
+  #views {padding:0 8px;gap:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #views button {font-size:13px;min-width:0}
   #progress,.runline,#result,#causes,#evidence,#activity {padding:16px}
   .runline {padding-bottom:4px}
   #phases li {font-size:12px}
-  .fact,#evidence summary {grid-template-columns:1fr;gap:4px}
+  #evidence summary {gap:4px}
   #evidence summary {grid-template-columns:1fr 12px}
   #evidence summary .kicker {grid-column:1/-1}
   .cause-heading {align-items:flex-start;flex-direction:column-reverse;gap:8px}
   .cause {padding:16px 0}
   .next {padding:12px}
+  .next button {width:100%}
+  #remediation dl {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #remediation dl div:nth-child(2) {grid-column:1/-1;grid-row:2}
+  .evidence-tag {min-height:34px}
+  .review-actions button {max-width:100%}
+  .bar {flex-wrap:wrap;padding:10px 0}
+  .review-form label,.review-form input,.review-form textarea,#approval input[type=file] {max-width:100%;min-width:0}
   dt {font-size:12px}
   dd {font-size:14px}
   .safe,footer {font-size:11px}
 }
-@media(max-width:380px){.primary::before,.safe svg {display:none}.brand{font-size:14px}#views button{font-size:12px}}
+@media(max-width:380px){#run::before,.safe svg {display:none}.brand{font-size:14px}#views button{font-size:12px}}
 #evidence .highlight {background:#1a302f;box-shadow:inset 3px 0 var(--mint);padding:0 12px}
 #evidence .highlight summary {color:var(--mint)}
-.fact .reason {margin:4px 0 6px}
 #phases {grid-template-columns:repeat(5,1fr)}
 #remediation,#approval {padding:26px 28px}
 #remediation h3,#approval h3 {margin:18px 0 5px}
@@ -154,7 +162,6 @@ nav {flex-wrap:wrap}
 .review-form label {display:grid;gap:5px;font-size:14px;color:var(--muted)}
 .review-form input,.review-form textarea {font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:10px;min-width:0}
 .review-form textarea {min-height:82px;resize:vertical}
-.level2-summary {margin-top:12px}.level2-summary button {margin-top:10px}
 @media(max-width:680px){#remediation,#approval{padding:16px}#phases{gap:4px}#phases li{font-size:11px}}
 .validation-proof {padding:20px;margin:20px 0;background:#122820;border:1px solid #366451;border-radius:14px}
 .validation-proof h2{margin:10px 0 14px;font-size:21px}

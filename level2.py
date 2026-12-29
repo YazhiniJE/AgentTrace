@@ -8,6 +8,7 @@ from agent.workflow import investigate
 from agent.llm_graph import investigate_llm
 from approval.storage import ApprovalStore
 from approval.package import export
+from approval.followup import ReviewInputError, compare_revision, extend_practice
 from remediation.graph import recommend
 from showcase import CASES, make_case
 
@@ -15,31 +16,41 @@ ROOT = Path(__file__).resolve().parent
 LEVEL2_CASES = (*CASES, "patch", "validation")
 
 
-def make_level2_case(bundle, case):
+def make_level2_case(bundle, case, *, followup=False):
     if case == "patch":
         from remediation.examples import make_patch_case
         make_patch_case(bundle)
     elif case == "validation":
         from remediation.examples import make_validation_case
-        make_validation_case(bundle)
+        make_validation_case(bundle, followup=followup)
     else:
         make_case(bundle, case)
 
 
-def run_bundle(bundle, *, model=None, feedback='', progress=None):
+def run_bundle(bundle, *, model=None, feedback='', progress=None, previous=None):
     if model:
         kwargs = {'review_feedback':feedback} if feedback else {}
         diagnosis = investigate_llm(bundle, model, provider='local', seconds=120, allow_fallback=False, progress=progress, **kwargs)
     else:
-        diagnosis = investigate(bundle)
-    return diagnosis, recommend(diagnosis, bundle=bundle, model=model, feedback=feedback, progress=progress)
+        diagnosis = investigate(bundle, followup=bool(previous))
+    package = recommend(diagnosis, bundle=bundle, model=model, feedback=feedback, progress=progress)
+    if previous:
+        compare_revision(previous, package, feedback)
+    return diagnosis, package
 
 
-def run_case(case, *, model=None, feedback='', progress=None):
+def run_case(case, *, model=None, feedback='', progress=None, previous=None, supplied=None):
     with TemporaryDirectory() as temp:
         bundle = Path(temp).resolve()/f'sample-{LEVEL2_CASES.index(case)+1:02d}'
-        make_level2_case(bundle,case)
-        return run_bundle(bundle, model=model, feedback=feedback, progress=progress)
+        make_level2_case(bundle, case, followup=bool(previous))
+        try:
+            inputs = extend_practice(bundle, previous, supplied) if previous else {}
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError) as exc:
+            raise ReviewInputError("Check the JSON, batch, component, time window and test format. Use distinct, sanitized records.") from exc
+        diagnosis, package = run_bundle(bundle, model=model, feedback=feedback, progress=progress, previous=previous)
+        if inputs:
+            package["review_inputs"] = inputs
+        return diagnosis, package
 
 
 def main():
@@ -82,7 +93,6 @@ def main():
             keys = lambda rows: {(r.get('alert_id'),r.get('batch_id')) for r in rows}
             if source != store.source(args.parent) or keys(old) != keys(new):
                 p.error('Further investigation must concern the same incident and source')
-            package['trace'].append({'stage':'engineer_requested_investigation','comment':feedback,'previous_revision':previous['approval']['revision']})
         return store.create(package,source,parent=previous['approval'] if previous else None)
     if args.replay:
         from simulator.replay import snapshot
@@ -94,11 +104,11 @@ def main():
         if consume(io.BytesIO(json.dumps(snapshot({'release':2,'pool':0,'gateway':503})).encode()),replay_bundle):
             raise SystemExit(1)
     elif args.bundle:
-        _, package = run_bundle(args.bundle.absolute(),model=args.model,feedback=feedback)
+        _, package = run_bundle(args.bundle.absolute(),model=args.model,feedback=feedback,previous=previous)
         print(export(save_result(package,'bundle'),args.output))
     else:
         for case in LEVEL2_CASES if args.all else [args.case]:
-            _, package = run_case(case,model=args.model,feedback=feedback)
+            _, package = run_case(case,model=args.model,feedback=feedback,previous=previous)
             saved=save_result(package,'practice:'+case)
             print(case, saved['recommendation']['action_type'], saved['verification']['status'], export(saved,args.output), flush=True)
 

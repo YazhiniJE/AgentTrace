@@ -152,6 +152,45 @@ class Level2Tests(unittest.TestCase):
         self.assertEqual(len(result['trials']),8)
         self.assertFalse(package['changes_applied'])
 
+    def test_followup_comparison_on_all_practice_cases(self):
+        from level2 import LEVEL2_CASES
+        for case in LEVEL2_CASES:
+            with self.subTest(case=case):
+                _, original = run_case(case)
+                previous = self.store.create(original, 'practice:'+case)
+                _, revised = run_case(case, previous=previous, feedback='Verify the recorded measurements')
+                followup = revised['followup']
+                self.assertEqual(followup['previous_revision'], 1)
+                self.assertTrue(followup['checks'])
+                self.assertEqual(revised['trace'][-1], followup)
+                refs = {r['id'] for r in revised['evidence']}
+                for check in followup['checks']:
+                    self.assertLessEqual(set(check['evidence_ids']), refs)
+                self.assertFalse(revised['changes_applied'])
+                if case == 'validation':
+                    contract = next(r for r in revised['evidence'] if r['source'] == 'remediation_validation.json')
+                    self.assertEqual(len(contract['data']['cases']), 6)
+
+    def test_supplied_record_changes_evidence_and_survives_another_review(self):
+        from approval.followup import ReviewInputError
+        _, package = run_case('schedule')
+        previous = self.store.create(package, 'practice:schedule')
+        reading = copy.deepcopy(next(r['data'] for r in package['evidence'] if r['source']=='observations.json'))
+        reading['comparison']['actual'] = reading['comparison']['expected']
+        _, new = run_case('schedule', previous=previous, feedback='Check the count', supplied={'observations':[reading]})
+        self.assertIn('observations.json', new['followup']['changed_sources'])
+        self.assertTrue(any(c['kind']=='measurement' for c in new['investigation']['conflicts']))
+        self.assertEqual(new['recommendation']['action_type'], 'investigate')
+        self.assertFalse(new['changes_applied'])
+        new['approval'] = {'revision': 2}
+        _, again = run_case('schedule', previous=new, feedback='Review both readings')
+        self.assertEqual(again['review_inputs'], new['review_inputs'])
+        self.assertEqual(again['followup']['changed_sources'], [])
+        for invalid in (dict(reading, batch_id='other'), dict(reading, component='other'),
+                        dict(reading, timestamp='2023-01-01T00:00:00Z'), dict(reading, password='secret')):
+            with self.assertRaises(ReviewInputError):
+                run_case('schedule', previous=previous, supplied={'observations':[invalid]})
+
     def test_http_workflow(self):
         server=dashboard.ThreadingHTTPServer(('127.0.0.1',0),dashboard.Handler)
         thread=threading.Thread(target=server.serve_forever);thread.start()
@@ -160,14 +199,19 @@ class Level2Tests(unittest.TestCase):
         def post(path,body=None,origin=base):
             req=Request(base+path,data=json.dumps(body).encode() if body is not None else None,method='POST',headers={'Origin':origin,'X-Demo-Run':'ollama','Content-Type':'application/json'})
             with urlopen(req,timeout=10) as r:return json.load(r)
-        with patch.object(dashboard,'APPROVAL_DB',self.root/'web.sqlite3'),patch('level2.run_case',side_effect=lambda case,**kwargs:run_case(case)):
+        with patch.object(dashboard,'APPROVAL_DB',self.root/'web.sqlite3'),patch('level2.run_case',side_effect=lambda case,**kwargs:run_case(case,**dict(kwargs, model=None))):
             with self.assertRaises(HTTPError) as err:post('/level2/01',origin='https://foreign.invalid')
             self.assertEqual(err.exception.code,403)
             result=post('/level2/01');a=result['package']['approval']
             with urlopen(base+'/level2/latest/01') as r:self.assertEqual(json.load(r)['package']['approval'],a)
             body={'revision':a['revision'],'digest':a['digest'],'action':'investigate','reviewer':'Engineer','comment':'Verify predecessor evidence'}
             self.assertEqual(post('/approval/'+a['id']+'/decision',body)['approval']['status'],'investigation_requested')
+            with self.assertRaises(HTTPError) as err:
+                post('/approval/'+a['id'], {'logs':[{'batch_id':'unrelated'}]})
+            self.assertEqual(err.exception.code,400)
             revised=post('/approval/'+a['id'])['package'];self.assertEqual(revised['approval']['revision'],2)
+            self.assertEqual(revised['followup']['comment'],body['comment'])
+            self.assertIn('Follow-up to revision 1', render(revised))
             with self.assertRaises(HTTPError) as err:post('/approval/'+a['id']+'/decision',body)
             self.assertEqual(err.exception.code,409)
             body.update(revision=2,digest=revised['approval']['digest'],action='approve',comment='')

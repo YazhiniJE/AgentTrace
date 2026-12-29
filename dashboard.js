@@ -9,6 +9,7 @@ const views = [...byId("views").querySelectorAll("button")];
 const causes = byId("causes");
 const steps = byId("steps");
 let request, report, approvalPackage, selectedView, lastLive, busy = false, showingAI = false;
+let display = {};
 const lastReview = byId("last-review");
 for (const [id, label] of [["remediation", "Remediation"], ["approval", "Approval"]]) {
   const button = document.createElement("button");
@@ -68,6 +69,7 @@ function resetWorkspace() {
   for (const id of ["result", "causes", "evidence", "steps", "extra", "remediation", "approval"]) byId(id).replaceChildren();
   report = null;
   approvalPackage = null;
+  display = {};
   for (const button of views.slice(4)) button.hidden = true;
   byId("stage").textContent = byId("elapsed").textContent = notice.textContent = "";
   byId("ready").hidden = true;
@@ -93,84 +95,60 @@ function selectCase() {
   if (live) loadMonitor();
 }
 
-function evidenceLink(id, text) {
-  const link = el("a", "", text);
+function evidenceLink(id) {
+  const label = display.tags?.[id] || "Record";
+  const link = el("a", "evidence-tag", label);
   link.href = "#" + id;
+  link.title = label + " " + Number(id.split("-").at(-1));
+  link.setAttribute("aria-label", link.title);
   return link;
+}
+
+function evidenceTags(ids) {
+  const group = el("div", "review-links");
+  for (const id of new Set(ids)) {
+    if (byId(id)) group.append(evidenceLink(id));
+  }
+  return group;
 }
 
 function evidenceList(facts) {
   const target = byId("evidence");
-  const names = {
-    "run.json":"Task history", "logs.jsonl":"Event log", "metrics.json":"Measurements",
-    "alerts.json":"Alert", "platform.json":"Service connections", "report.json":"Published report",
-    "source.csv":"Original data", "source_manifest.json":"Source totals",
-    "observations.json":"Service reading", "changes.json":"Recent change"
-  };
-  target.append(el("h2", "", "Evidence collected"));
-  for (const item of report.evidence) {
+  target.replaceChildren(el("h2", "", report ? "Evidence collected" : "Evidence so far"));
+  const rows = report?.evidence || Object.keys(facts).map(id => ({id}));
+  for (const item of rows) {
     const row = disclosure(facts[item.id] || "View record");
     row.id = item.id;
-    row.firstChild.prepend(el("span","kicker",names[item.source] || plain(item.source)));
-    row.append(el("p","muted",item.source + " · Record " + item.record),
-               el("pre","",JSON.stringify(item.data,null,2)));
+    row.firstChild.prepend(el("span","kicker",display.tags?.[item.id] || "Record"));
+    if (item.data) {
+      row.append(el("p","muted",item.source + " · Record " + item.record),
+                 el("pre","",JSON.stringify(item.data,null,2)));
+    }
     target.append(row);
   }
-  if (!report.evidence.length) target.append(el("p","muted","No records were available."));
+  if (!rows.length) target.append(el("p","muted","No records were available."));
 }
 
-// Prefer specific measurements over generic task status. Keep every citation reachable.
-function relatedFacts(item, facts, used) {
-  const entries = [];
-  const unique = new Set();
-  for (const id of item.evidence_ids) {
-    const fact = facts[id];
-    if (!fact || unique.has(fact)) continue;
-    unique.add(fact);
-    const weight = /observations|source|manifest/.test(id) ? 0 : /config|metrics/.test(id) ? 1 : 2;
-    entries.push({id, fact, rank: weight + (used.has(fact) ? 5 : 0)});
-  }
-  entries.sort((a,b) => a.rank - b.rank);
-  if (entries.length) used.add(entries[0].fact);
-  return entries;
-}
-
-function causeRow(item, facts, checking, used) {
+function causeRow(item, checking, used) {
   const row = el("article", "cause");
   const state = checking ? "pending" : item.status;
   const heading = el("div", "cause-heading");
-  heading.append(el("h3", "", plain(item.hypothesis)), el("span", "badge " + state, verdicts[state] || "Uncertain"));
+  const hypothesis = plain(item.hypothesis);
+  heading.append(el("h3", "", hypothesis), el("span", "badge " + state, verdicts[state] || "Uncertain"));
   row.append(heading);
   const reason = plain(item.reason);
-  const records = relatedFacts(item, facts, used);
-  const explain = !checking && reason && reason !== plain(item.hypothesis);
-  if (explain && (state !== "supported" || !records.length)) row.append(el("p","reason",reason));
-  if (records.length) {
-    const [first, ...others] = records;
-    const line = el("div", "fact");
-    line.append(el("span", "kicker", "Evidence"));
-    const content = el("div");
-    const source = r => report ? evidenceLink(r.id, r.fact) : el("span", "", r.fact);
-    content.append(source(first));
-    const rationale = explain && state === "supported";
-    if (others.length || rationale) {
-      const more = disclosure(rationale ? "Why it’s supported" : "More evidence (" + others.length + ")");
-      if (rationale) more.append(el("p","reason",reason));
-      for (const other of others) more.append(source(other));
-      content.append(more);
-    }
-    line.append(content);
-    row.append(line);
-  } else if (checking) {
-    row.append(el("p", "muted", "Waiting for supporting evidence."));
+  if (!checking && reason && reason !== hypothesis && !used.has(reason)) {
+    used.add(reason);
+    row.append(el("p","reason",reason));
   }
+  const tags = evidenceTags(item.evidence_ids);
+  if (tags.children.length) row.append(tags);
+  else if (checking) row.append(el("p", "muted", "Waiting for supporting evidence."));
   return row;
 }
 
 function drawCauses(event) {
   const checking = ["proposals","candidates"].includes(event.stage);
-  const expanded = new Set([...causes.querySelectorAll(".round article details[open]")]
-    .map(node => node.closest("article").dataset.id));
   const previous = causes.querySelector(".round");
   if (previous && previous.dataset.round !== String(event.round)) {
     const older = disclosure("Earlier review · Round " + previous.dataset.round);
@@ -187,17 +165,15 @@ function drawCauses(event) {
   const items = event.hypotheses;
   if (!items.length) group.append(el("p", "muted", "No possible causes were returned."));
   for (const item of items) {
-    const row = causeRow(item, event.facts, checking || item.status === "pending", used);
+    const row = causeRow(item, checking || item.status === "pending", used);
     row.dataset.id = item.id;
-    const details = row.querySelector("details");
-    if (details && previous?.dataset.round === String(event.round) && expanded.has(item.id)) details.open = true;
     group.append(row);
   }
   byId("waiting").hidden = true;
   causes.prepend(group);
 }
 
-function standardCauses(facts) {
+function standardCauses() {
   const items = report.hypotheses;
   // The baseline also tests generic alternatives, including unrelated
   // domains. Keep those in the export instead of presenting them as leads.
@@ -227,11 +203,11 @@ function standardCauses(facts) {
     }
     const status = report.conflicts?.some(c => c.kind === "measurement" &&
       c.evidence_ids.some(id => h.evidence_ids.includes(id))) ? "open" : h.status;
-    causes.append(causeRow({...h, hypothesis, status}, facts, false, used));
+    causes.append(causeRow({...h, hypothesis, status}, false, used));
   }
   if (alternatives.length) {
     const more = disclosure("Other checks (" + alternatives.length + ")");
-    for (const h of alternatives) more.append(causeRow(h, facts, false, used));
+    for (const h of alternatives) more.append(causeRow(h, false, used));
     causes.append(more);
   }
 }
@@ -241,6 +217,21 @@ function logStep(label, time) {
   const row = el("li");
   row.append(el("time","",time),el("span","",label));
   steps.append(row);
+}
+
+function showRecordedSteps(trace) {
+  const labels = {
+    read_alerts: "Alerts", read_config: "Configuration", read_run: "Run history",
+    read_logs: "Event log", read_observations: "Service readings", read_metrics: "Measurements",
+    read_source: "Source data", read_manifest: "Source totals", read_report: "Published report",
+    read_code: "Code snapshot", read_history: "Past incidents", read_changes: "Recent changes",
+  };
+  const results = {ok: "checked", missing: "not provided", out_of_scope: "outside the incident"};
+  for (const entry of trace) {
+    if (entry.event !== "tool_call") continue;
+    const label = labels[entry.tool] || plain(entry.tool);
+    logStep(label + " · " + (results[entry.status] || plain(entry.status)), String(steps.children.length + 1).padStart(2,"0"));
+  }
 }
 
 function addStep(event) {
@@ -256,9 +247,7 @@ function addStep(event) {
     return;
   }
   if (!report && stage === "diagnostician" && Object.keys(event.facts || {}).length) {
-    const evidence = byId("evidence");
-    evidence.replaceChildren(el("h2","","Evidence so far"));
-    for (const fact of new Set(Object.values(event.facts))) evidence.append(el("p","fact",fact));
+    evidenceList(event.facts);
     views.find(button => button.dataset.view === "evidence").disabled = false;
     byId("waiting").textContent = Object.values(event.facts)[0];
   }
@@ -304,7 +293,7 @@ async function readRun(response, current) {
     pending = lines.pop();
     for (const line of lines) {
       const event = JSON.parse(line);
-      if (event.stage === "failed") throw Error("Investigation failed");
+      if (event.stage === "failed") throw Error(event.message || "Investigation failed");
       if (event.stage === "complete") return {...event.result, events};
       if (!["generating","proposals","reviews"].includes(event.stage)) events.push(event);
       addStep(event);
@@ -331,27 +320,26 @@ function showResult(html, ai = null) {
     notice.textContent = "Investigation stopped at its time budget. Available evidence was retained and further investigation is required.";
   }
   const facts = JSON.parse(byId("facts").content.textContent);
+  display = JSON.parse(byId("display").content.textContent);
+  byId("review-recommendation")?.addEventListener("click", () => view("remediation"));
   byId("elapsed").textContent = (report.usage.wall_seconds ?? "—") + " s";
   evidenceList(facts);
-  const extra = result.querySelector("[data-activity]");
-  if (extra) byId("extra").append(extra);
-  if (ai) {
+  const extra = result.querySelector(".panels");
+  extra.hidden = false;
+  byId("extra").append(extra);
+  if (ai?.events.length) {
     ai.events.forEach(addStep);
-    if (!ai.events.length) {
-      standardCauses(facts);
-      for (const item of report.trace) if(item.event === "tool_call") logStep(plain(item.tool),String(steps.children.length+1));
-    }
+  } else {
+    standardCauses();
+    showRecordedSteps(report.trace);
+  }
+  if (ai) {
     const classification = {real_incident:"Problem detected", technical_false_alarm:"False alarm",insufficient_evidence:"Not enough evidence"};
     if (report.model_classification && report.model_classification !== report.decision) {
       const finding = el("div","assessment");
       finding.append(el("b","","AI assessment"), el("span","",classification[report.model_classification] || "No conclusion"));
       finding.append(el("p","","The AI and the record checks disagree. A person should review this case."));
-      result.querySelector("dl").after(finding);
-    }
-  } else {
-    standardCauses(facts);
-    for (const entry of report.trace) {
-      if (entry.event === "tool_call") logStep(plain(entry.tool).replace(/^Read /,"Checked ")+" · "+({ok:"available", missing:"not provided"}[entry.status] || plain(entry.status)),String(steps.children.length+1).padStart(2,"0"));
+      byId("extra").prepend(finding);
     }
   }
 }
@@ -374,10 +362,12 @@ async function loadMonitor() {
   }
 }
 
-async function investigate(revisionId = null) {
+async function investigate(revisionId = null, supplied = null) {
   if (busy) return;
   request?.abort();
   const current = request = new AbortController();
+  const previous = revisionId ? approvalPackage : null;
+  const previousHtml = previous ? result.innerHTML + byId("extra").querySelector(".panels").outerHTML : null;
   busy = true;
   resetWorkspace();
   run.textContent = "Stop";
@@ -395,15 +385,28 @@ async function investigate(revisionId = null) {
   tick();
   const timer = setInterval(tick, 100);
   try {
-    const response = await fetch(revisionId ? "/approval/"+revisionId : "/level2/"+picker.value,{method:"POST",signal:current.signal,headers:{"X-Demo-Run":"ollama","Accept":"application/x-ndjson"}});
+    const options = {method:"POST",signal:current.signal,headers:{"X-Demo-Run":"ollama","Accept":"application/x-ndjson"}};
+    if (supplied) {
+      options.headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(supplied);
+    }
+    const response = await fetch(revisionId ? "/approval/"+revisionId : "/level2/"+picker.value, options);
     if (!response.ok) throw Error(String(response.status));
     const ai = await readRun(response, current);
     if (current !== request) return;
     showResult(ai.html, ai.calls ? ai : null);
     showApproval(ai.package);
-    view("remediation");
+    if (revisionId) view("remediation");
   } catch (error) {
     if (current !== request) return;
+    if (previous) {
+      showResult(previousHtml);
+      showApproval(previous);
+      view("approval");
+      byId("review-error").textContent = error.message === "400" ? "Check the additional evidence and try again." :
+        error.message === "409" ? "Review unavailable. Open the latest review and try again." : error.message;
+      return;
+    }
     resetWorkspace();
     byId("workspace").hidden = true;
     byId("ready").hidden = false;
@@ -419,12 +422,12 @@ async function investigate(revisionId = null) {
 picker.onchange = selectCase;
 run.onclick = () => busy ? selectCase() : investigate();
 lastReview.onclick = openLastReview;
-const richOption = el("option", "", "Case 15 · Configuration patch");
+const richOption = el("option", "", "Case 15 · Config patch");
 richOption.value = "15";
 const group = picker.querySelector("optgroup");
 group.label = "16 demo cases";
 group.append(richOption);
-const validationOption = el("option", "", "Case 16 · Validated SQL repair");
+const validationOption = el("option", "", "Case 16 · SQL repair");
 validationOption.value = "16";
 group.append(validationOption);
 const initialParams = new URLSearchParams(location.search);
@@ -444,7 +447,7 @@ document.querySelector("main").addEventListener("click", event => {
     if (!record) return;
     view("evidence");
     for (const other of byId("evidence").querySelectorAll("details")) {
-      other.open = false;
+      other.open = other === record;
       other.classList.toggle("highlight",other === record);
     }
     record.firstChild.focus({preventScroll:true});
@@ -462,36 +465,72 @@ document.querySelector("main").addEventListener("click", event => {
 });
 
 function sectionList(parent, title, items) {
+  if (!items?.length) return;
   parent.append(el("h3", "", title));
   const list = el("ul", "review-list");
-  for (const item of items || []) list.append(el("li", "", item));
-  if (!list.children.length) list.append(el("li", "muted", "None recorded"));
+  for (const item of items) list.append(el("li", "", item));
   parent.append(list);
+}
+
+function followupCard(followup) {
+  const card = el("section","review-card");
+  card.append(el("h2","","Follow-up to revision "+followup.previous_revision),
+              el("p","",followup.comment),el("strong","",followup.summary),
+              el("p","",followup.sources));
+  if (!followup.same_action) card.append(el("p","muted","Previous action · "+followup.previous_action));
+  if (!followup.same_cause && followup.previous_cause) card.append(el("p","muted","Previous cause · "+followup.previous_cause));
+  for (const check of followup.checks) {
+    const line = el("p","",check.text+" ");
+    for (const id of check.evidence_ids) line.append(evidenceLink(id),document.createTextNode(" "));
+    card.append(line);
+  }
+  return card;
 }
 
 function showApproval(pkg) {
   if (!pkg) return;
   approvalPackage = pkg;
   const total=(pkg.investigation.usage.wall_seconds||0)+(pkg.usage.remediation.wall_seconds||0);
-  byId("elapsed").textContent=total.toFixed(2)+" s · agent stages";
+  byId("elapsed").textContent=total.toFixed(2)+" s";
   for (const button of views.slice(4)) button.hidden = false;
   const panel = byId("remediation"), approval = byId("approval");
   panel.replaceChildren(); approval.replaceChildren();
   const {recommendation:r, verification:v, risk, approval:a} = pkg;
+  for (const item of pkg.evidence) {
+    if(byId(item.id)) continue;
+    const detail = disclosure(display.tags[item.id]+" · "+(item.data.path||item.data.target_id||item.record));
+    detail.id=item.id;
+    detail.append(el("pre","",JSON.stringify(item.data,null,2)));
+    byId("evidence").append(detail);
+  }
+  let activity = byId("recommendation-activity");
+  if (!activity) {
+    activity = disclosure("Recommendation and review details");
+    activity.id = "recommendation-activity";
+    const technical = disclosure("Full package JSON");
+    technical.append(el("pre"));
+    activity.append(el("p","",display.method),technical);
+    byId("extra").append(activity);
+  }
+  activity.querySelector("pre").textContent = JSON.stringify(pkg,null,2);
+  if (pkg.followup) panel.append(followupCard(pkg.followup));
   const banner = el("div", "remediation-banner");
-  banner.append(el("span", "badge pending", "PROPOSED · NOT APPLIED"), el("h2", "", r.description),
-                el("p", "", pkg.selection_reason));
+  banner.append(el("span", "badge pending", "PROPOSED · NOT APPLIED"),
+                el("h2", "", result.querySelector(".next p").textContent), el("p", "", pkg.selection_reason));
   panel.append(banner);
   const stats = el("dl");
-  for (const [label, value] of [["Action",plain(r.action_type)],["Technical status",plain(v.status)],["Risk",plain(risk.level)]]) {
+  for (const [label, value] of [["Action",plain(r.action_type)],["Verification",display.verification],["Risk",plain(risk.level)]]) {
     const group = el("div"); group.append(el("dt","",label),el("dd","",value)); stats.append(group);
   }
-  panel.append(stats, el("h3","","Rationale"),el("p","",r.rationale || pkg.investigation.diagnosis.what_went_wrong), el("h3","","Target"), el("p","",[r.target.component,r.target.repository,r.target.path,r.target.revision].filter(Boolean).join(" / ") || "Unconfirmed"));
-  if (!r.target.path && ["advisory_recovery","proposed_patch"].includes(r.action_type)) panel.append(el("p","muted","Exact file or setting requires resource-owner confirmation."));
+  panel.append(stats);
+  const target = [r.target.component,r.target.repository,r.target.path,r.target.revision].filter(Boolean);
+  if (target.length) panel.append(el("h3","","Target"), el("p","",target.join(" / ")));
+  if (r.rationale && r.rationale !== pkg.investigation.diagnosis.primary_root_cause) {
+    panel.append(el("h3","","Rationale"),el("p","",r.rationale));
+  }
   if (r.proposed_diff) panel.append(el("pre","",r.proposed_diff));
-  const records = el("div","review-links");
-  for (const id of r.evidence_ids) records.append(evidenceLink(id,id));
-  panel.append(records);
+  panel.append(evidenceTags(r.evidence_ids));
+  sectionList(panel,"What remains unknown",display.gaps);
   sectionList(panel,"Technical checks",v.checks.map(c => (c.passed ? "Passed — " : "Not passed — ")+c.check+". "+c.detail));
   if (v.counterfactual) {
     const experiment=v.counterfactual;
@@ -509,7 +548,7 @@ function showApproval(pkg) {
       const entry=el("article","validation-test");entry.append(el("h3","",`Case ${i+1} — ${b.passed?"passed":"failed"}`),el("pre","",JSON.stringify({expected:b.expected,current:a.actual??a.error,proposed:b.actual??b.error},null,2)));detail.append(entry);
     }
     proof.append(detail);panel.append(proof);
-  } else panel.append(el("p","muted","Behavioral validation: "+plain(v.behavioral_validation)));
+  }
   if(risk.factors){
     const factors=el("p","muted",`${risk.factors.observed_failed_count} failed · ${risk.factors.observed_skipped_count} skipped · ${risk.factors.potential_downstream_count} potentially downstream. Downtime and business cost are ${risk.factors.downtime_estimate===null?"not established":"recorded"}.`);panel.append(factors);
   }
@@ -517,22 +556,16 @@ function showApproval(pkg) {
   sectionList(panel,"Recorded affected components",risk.observed_components);
   sectionList(panel,"Potential downstream impact",risk.potential_downstream);
   if(r.preconditions?.length) sectionList(panel,"Preconditions",r.preconditions);
-  sectionList(panel,"Validation plan",v.validation_plan);
+  sectionList(panel,"Validation plan",v.validation_plan.filter(step=>!display.gaps.includes(step)));
   panel.append(el("h3","","Rollback considerations"),el("p","",v.rollback));
-  sectionList(panel,"Alternatives",pkg.alternatives.map(c => c.description+" — "+plain(c.verification.status)+(c.verification.counterfactual?` (${c.verification.counterfactual.candidate_passed}/${c.verification.counterfactual.total} tests)`:"")));
-  for (const item of pkg.evidence.filter(row => ["remediation_targets.json","remediation_validation.json"].includes(row.source))) {
-    if(byId(item.id)) continue;
-    const detail = disclosure(item.source+" · "+(item.data.path||item.data.target_id)); detail.id=item.id;
-    detail.append(el("pre","",JSON.stringify(item.data,null,2))); byId("evidence").append(detail);
-  }
+  sectionList(panel,"Alternatives",pkg.alternatives.map((c,i) => c.description+" — "+display.alternatives[i]+(c.verification.counterfactual?` (${c.verification.counterfactual.candidate_passed}/${c.verification.counterfactual.total} tests)`:"")));
   approval.append(el("h2","","Engineer approval"),el("p","", "Review the proposed action and its risks. Approval records a decision only; the system makes no changes."));
   const card = el("div","review-card");
   card.append(el("span","badge "+(a.status === "approved" ? "supported" : "pending"),plain(a.status)),
-              el("h3","","Package revision "+a.revision),el("p","",r.description),el("p","muted","Package digest "+a.digest));
-  const decision = pkg.investigation.diagnosis;
+              el("h3","","Package revision "+a.revision));
   const overview=el("div","approval-overview");
   const validationText=v.counterfactual?`${v.counterfactual.candidate_passed}/${v.counterfactual.total} supplied acceptance cases passed in isolation` : "No measured behavioral validation available";
-  for(const [label,value] of [["What broke",pkg.investigation.incident.affected_component||"Unknown"],["Why",decision.primary_root_cause||decision.what_went_wrong],["Proposed action",r.description],["Validation",validationText],["Action risk",plain(risk.level)+" — "+(risk.risks[0]||"Review impact")]]){
+  for(const [label,value] of [["What broke",pkg.investigation.incident.affected_component||"Unknown"],["Proposed action",result.querySelector(".next p").textContent],["Validation",validationText],["Action risk",plain(risk.level)+" — "+(risk.risks[0]||"Review impact")]]){
     const block=el("div");block.append(el("span","kicker",label),el("p","",value));overview.append(block);
   }
   card.append(overview);
@@ -543,7 +576,7 @@ function showApproval(pkg) {
     const commentLabel = el("label","","Review comments"); const comment = el("textarea"); comment.maxLength=1000; comment.placeholder="Reason or evidence needed"; commentLabel.append(comment);
     const buttons=el("div","review-actions");
     for (const [action,label] of [["approve","Approve"],["reject","Reject"],["investigate","Request investigation"]]) {
-      const button=el("button",action==="approve"?"primary":"",label); button.type="button";
+      const button=el("button",action==="approve"?"primary approve":"",label); button.type="button";
       button.onclick=async()=>{
         if (!reviewer.reportValidity()) return;
         if(action!=="approve" && !comment.value.trim()){comment.required=true;comment.reportValidity();return;}
@@ -559,16 +592,55 @@ function showApproval(pkg) {
     }
     form.append(label,commentLabel,buttons); approval.append(form);
   } else if(a.status === "investigation_requested") {
-    const button=el("button","primary","Run further investigation"); button.onclick=()=>investigate(a.id); approval.append(button);
+    approval.append(el("p","","Review request · "+a.history.at(-1).comment));
+    const message = el("p","muted");
+    message.id = "review-error";
+    message.setAttribute("role","alert");
+    const button=el("button","primary","Run further investigation");
+    const input=el("input");
+    if (picker.value !== "live") {
+      const extra = disclosure("Add evidence for this practice case");
+      const label = el("label","","Additional JSON records");
+      input.type="file"; input.accept=".json,application/json";
+      label.append(input);
+      const batch = pkg.investigation.evidence.find(r=>r.source==="run.json")?.data.batch_id;
+      extra.append(el("p","","Include logs or observations for batch "+batch+" using the fields shown in Evidence. "+
+        (picker.value==="16" ? "You can also add cases with input and expected rows. Three extra tests run automatically." : "")+
+        " Use sanitized data only, up to 16 KB."),label);
+      const sample = pkg.investigation.evidence.find(r=>r.source==="observations.json" || r.source==="logs.jsonl");
+      const contract = pkg.evidence.find(r=>r.source==="remediation_validation.json");
+      if (sample || contract) {
+        const example = contract ? {cases: [contract.data.cases[0]]} :
+          {[sample.source.split(".")[0]]: [sample.data]};
+        const format = disclosure("Example format from this case");
+        format.append(el("p","muted","Use a new record or test input. Duplicate entries are rejected."),
+                      el("pre","",JSON.stringify(example,null,2)));
+        extra.append(format);
+      }
+      approval.append(extra);
+    } else {
+      approval.append(el("p","muted","The agent will check the current records for this incident."));
+    }
+    button.onclick=async()=>{
+      const file = input.files?.[0];
+      let supplied = null;
+      if (file) {
+        if (file.size>16384) {message.textContent="Use a file up to 16 KB."; return;}
+        try { supplied=JSON.parse(await file.text()); }
+        catch { message.textContent="Choose a valid JSON file."; return; }
+        if (!supplied || typeof supplied!=="object" || Array.isArray(supplied)) {
+          message.textContent="Use a JSON object with logs, observations or cases."; return;
+        }
+      }
+      if (approvalPackage?.approval.id===a.id) investigate(a.id,supplied);
+    };
+    approval.append(message,button);
   }
   sectionList(approval,"Approval history",a.history.map(e=>`Revision ${e.revision} — ${plain(e.action)} by ${e.reviewer} — ${e.comment || "No comment"}`));
   const download=el("button","","Download approval JSON");download.dataset.file="approval";
   const human=el("a","","Open printable review");human.href="/approval/"+a.id+"/review";human.target="_blank";human.rel="noopener";
   const links=el("nav","review-actions");links.append(download,human);approval.append(links);
-  const usage=pkg.usage.remediation;
-  const summary=el("div","next");summary.append(el("h2","","Level 2 recommendation"),el("p","",r.description),el("p","muted",`${plain(a.status)} · ${plain(risk.level)} risk · ${plain(usage.mode)}`));
-  const open=el("button","","Review recommendation");open.onclick=()=>view("remediation");summary.append(open);
-  result.querySelector(".level2-summary")?.remove();summary.classList.add("level2-summary");result.querySelector(".card").append(summary);
+
 }
 
 async function openLastReview() {
@@ -580,6 +652,6 @@ async function openLastReview() {
     const data=await response.json();
     if(picker.value!==selected || busy) return;
     if(!data){notice.textContent="No saved approval package for this case. Click Run to create one.";return;}
-    showResult(data.html,data.calls?data:null);showApproval(data.package);view("remediation");
+    showResult(data.html,data.calls?data:null);showApproval(data.package);
   } catch { notice.textContent="Saved approval package unavailable."; }
 }

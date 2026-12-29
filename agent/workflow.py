@@ -448,13 +448,12 @@ def report_for(store, selected, hypotheses_, planner, loop_trace, elapsed):
         "hypotheses":hypotheses_,"timeline":timeline,"evidence":store.all(),
         "coverage":{"available_tools":list(store.available),"retrieved_tools":list(store.retrieved),"unavailable_tools":[k for k in FILES if k not in store.available]},
         "guardrails":{"flags":store.flags,"read_only":True,"recommendation_applied":False},
-        "review":{"status":"awaiting_engineer_review","level_02_remediation":"not included",
-                  "changes_applied":False},
+        "review":{"status":"awaiting_engineer_review","changes_applied":False},
         "trace":loop_trace,"usage":usage,
     }
 
 
-def investigate(bundle, alert_id=None, model=None, max_calls=16, seconds=60):
+def investigate(bundle, alert_id=None, model=None, max_calls=16, seconds=60, *, followup=False):
     started=time.monotonic()
     store=EvidenceStore(bundle,max_calls=max_calls)
     planner=LocalPlanner(model)
@@ -463,6 +462,11 @@ def investigate(bundle, alert_id=None, model=None, max_calls=16, seconds=60):
     store.read("config")
     store.read("run")
     selected=select_alerts(store,alert_id)
+    if followup:
+        for kind in ("report", "observations", "logs", "changes", "code", "history"):
+            if time.monotonic()-started >= seconds:
+                break
+            store.read(kind)
     for kind in ("metrics","manifest"):
         if time.monotonic()-started >= seconds:
             break
