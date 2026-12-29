@@ -53,7 +53,8 @@ def schema_advice(report, options):
     diagnosis = report["diagnosis"]
     if diagnosis["domain"] != "Schema or data-contract change" or not diagnosis["primary_root_cause"]:
         return
-    if not any(c["action_type"] == "advisory_recovery" for c in options):
+    recovery = next((c for c in options if c["action_type"] == "advisory_recovery"), None)
+    if not recovery:
         return
     records = {r["source"]: r for r in report["evidence"]}
     if not {"platform.json", "source.csv"} <= records.keys():
@@ -62,7 +63,10 @@ def schema_advice(report, options):
     source = records["source.csv"]["data"]
     required = set(platform.get("expected_schema", []))
     delivered = set(source["columns"])
+    if not required - delivered:
+        return
     if len(required - delivered) != 1:
+        options.remove(recovery)
         return
     missing = next(iter(required - delivered))
     extra = delivered - required
@@ -88,16 +92,13 @@ def schema_advice(report, options):
                             f"against {missing} before changing the mapping in {target}.")
     check["target"]["path"] = path
     check["validation_steps"] = [check["description"]]
-    recovery = next((c for c in options if c["action_type"] == "advisory_recovery"), None)
-    if not recovery:
-        return
     if not confirmed or not path:
         options.remove(recovery)
         return
     recovery["target"]["path"] = path
     recovery["description"] = (f"Review a mapping from {candidate} to {missing} in {path} before schema validation. "
                                f"Confirm the producer contract with {mapping['owner']}.")
-    recovery["rationale"] = (f"The producer declares {candidate} as the per-item price in {mapping['unit']}. "
+    recovery["rationale"] = (f"The producer declares {candidate} as {mapping['meaning'].replace('_', ' ')} in {mapping['unit']}. "
                              f"The mapped input passes the field checks and reconciles with the manifest.")
     recovery["evidence_ids"] = list(dict.fromkeys(recovery["evidence_ids"] +
         [records[name]["id"] for name in ("platform.json", "source.csv", "source_manifest.json")]))

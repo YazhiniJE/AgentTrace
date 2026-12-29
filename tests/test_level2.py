@@ -47,7 +47,11 @@ class Level2Tests(unittest.TestCase):
         run_batch(session, 2, 'schema')
         bundle = session / (session.name + '-0002')
         diagnosis = investigate(bundle)
-        recommendation = recommend(diagnosis, bundle=bundle)['recommendation']
+        package = recommend(diagnosis, bundle=bundle)
+        recommendation = package['recommendation']
+        plan = package['verification']['validation_plan']
+        self.assertIn('Confirm the published batch ID matches the new execution.', plan)
+        self.assertNotIn(bundle.name, ' '.join(plan))
         self.assertEqual(recommendation['action_type'], 'advisory_recovery')
         self.assertEqual(recommendation['target']['path'], 'pipelines/transformation.py')
         self.assertIn('price_per_unit to unit_price', recommendation['description'])

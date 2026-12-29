@@ -64,13 +64,14 @@ def verify(diagnosis, proposal, snapshots, contracts=()):
     if action != 'investigate':
         validation.append('Confirm the next execution completes successfully and the original alert clears.')
         for signal in diagnosis['incident'].get('signals', []):
+            if signal.get('metric') == 'report_freshness':
+                validation.append("Confirm the published batch ID matches the new execution.")
+                continue
             validation.append(f"Compare {signal.get('metric','the original signal')} on {signal.get('component','the affected resource')} with its recorded expectation ({signal.get('expected','unknown')}).")
         for row in diagnosis['evidence']:
             reading=row['data']; comparison=reading.get('comparison',{})
             if row['id'] in refs and reading.get('component')==proposal['target'].get('component') and comparison:
-                if comparison.get('attribute') == 'report_freshness':
-                    validation.append("Confirm the published batch ID matches the new execution.")
-                else:
+                if comparison.get('attribute') != 'report_freshness':
                     validation.append(f"Confirm {comparison.get('attribute')} returns from observed {comparison.get('actual')} to the recorded expectation {comparison.get('expected')} on {reading.get('component')}.")
         validation.append('Reconcile source and published output, checking for loss, duplicates and downstream regressions.')
     elif not validation:

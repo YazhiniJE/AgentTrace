@@ -18,9 +18,9 @@ def render(directory, css, challenge=None, followup=None):
         <main class="wrap evaluation"><a href="/">Return to dashboard</a>
         <h1>No local evaluation runs yet</h1>
         <p>Run the following commands from the project directory with Ollama running. Reload this page to see the results.</p>
-        <pre>python -m benchmarks.level2_unseen reports/level2-final-36 --seed 925137
-python -m benchmarks.level2_unseen reports/level2-challenge-4 --seed 601823 --challenge
-python -m benchmarks.level2_unseen reports/level2-followup-2 --seed 170821 --followup</pre></main></html>"""
+        <pre>.venv/bin/python -m benchmarks.level2_unseen reports/level2-final-36 --seed 925137
+.venv/bin/python -m benchmarks.level2_unseen reports/level2-challenge-4 --seed 601823 --challenge
+.venv/bin/python -m benchmarks.level2_unseen reports/level2-followup-2 --seed 170821 --followup</pre></main></html>"""
     count=len(rows); completed=sum('error' not in row for row in rows)
     correct=sum(row.get('classification_ok',False) for row in rows)
     causes=sum(row.get('component_ok',False) for row in rows)
