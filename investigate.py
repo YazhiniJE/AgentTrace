@@ -1,6 +1,6 @@
 """Level 01 CLI: investigate a completed bundle or the local live monitor."""
 from fixrank.predict_fix import rank_fixes
-from fixrank.crt import test_schema_fix
+from fixrank.crt import test_candidate
 import argparse
 from agent.evidence import EvidenceStore, latest_bundle, directory
 import time
@@ -134,10 +134,9 @@ def process(bundle, args):
     )
 
     # CRT: Test schema remediation in isolation
-    package["crt_result"] = {
-        "status": "NOT_TESTED",
-        "reason": "No supported schema remediation selected"
-    }
+   
+    # CRT: Compare remediation candidates
+    package["crt_results"] = []
 
     recommendations = package["remediation_recommendations"]
 
@@ -145,11 +144,14 @@ def process(bundle, args):
 
         source_file = Path(bundle) / "source.csv"
 
-        package["crt_result"] = test_schema_fix(
-            source_file,
-            required_fields=["unit_price"],
-            aliases={"price_per_unit": "unit_price"}
-        )
+        for fix in [
+            "rename_field",
+            "add_empty_field",
+            "keep_original"
+        ]:
+            result = test_candidate(source_file, fix)
+            package["crt_results"].append(result)
+
 
     path = save(package, args.output, bundle)
 
@@ -187,10 +189,10 @@ def process(bundle, args):
     else:
         print("No recommendations available.", flush=True)
 
-    print("\nCRT REMEDIATION TEST:", flush=True)
+    print("\nCRT CANDIDATE COMPARISON:", flush=True)
 
-    for key, value in package["crt_result"].items():
-        print(f"{key}: {value}", flush=True)
+    for result in package["crt_results"]:
+     print(result, flush=True)
 
     for conflict in package.get("conflicts", []):
         print(

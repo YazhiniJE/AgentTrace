@@ -58,6 +58,56 @@ def render(package, *, inline=False):
         summary += "<b>Changes that restored output with no redundant resets</b>" + items(
             replay["minimal_restoring_sets"], lambda group: text(" + ".join(group)))
         summary += "<p>" + text(replay["limitation"]) + "</p></section>"
+
+    # FixRank and CRT remediation evaluation
+    remediation_html = ""
+
+    recommendations = package.get(
+        "remediation_recommendations", []
+    )
+
+    if recommendations:
+        remediation_html += (
+            "<section><h2>FixRank Recommendations</h2><ul>"
+        )
+
+        for item in recommendations:
+            remediation_html += (
+                "<li><b>" + text(item.get("fix"))
+                + "</b> — Model score: "
+                + text(item.get("success_probability"))
+                + "%</li>"
+            )
+
+        remediation_html += "</ul></section>"
+
+    crt_results = package.get("crt_results", [])
+
+    if crt_results:
+        remediation_html += (
+            "<section><h2>CRT Candidate Comparison</h2>"
+            "<table><tr><th>Candidate</th>"
+            "<th>Status</th><th>Invalid values</th>"
+            "<th>Missing field</th>"
+            "<th>Rows preserved</th></tr>"
+        )
+
+        for result in crt_results:
+            remediation_html += (
+                "<tr><td>" + text(result.get("fix"))
+                + "</td><td>" + text(result.get("status"))
+                + "</td><td>" + text(result.get("invalid_values"))
+                + "</td><td>" + text(result.get("missing_field"))
+                + "</td><td>" + text(result.get("rows_preserved"))
+                + "</td></tr>"
+            )
+
+        remediation_html += "</table>"
+        remediation_html += (
+            "<p>Tests run in isolated temporary copies. "
+            "No production remediation was executed.</p></section>"
+        )
+
     sections={
         "signals": section("Abnormal signals",items(incidents["signals"],lambda a:text(a.get("metric","unknown_signal")) + " · observed " + text(a.get("observed"))+" · expected "+text(a.get("expected")))+"<p>"+links(incidents["evidence_ids"])+"</p>"),
         "chain": section("Causal chain",items(d["causal_chain"],lambda c:text(c["claim"])+" — "+links(c["evidence_ids"]))),
@@ -87,14 +137,16 @@ def render(package, *, inline=False):
 main{max-width:1040px;margin:auto;padding:32px}h1{font-size:32px;margin:12px 0 22px}h2{font-size:19px;margin:0 0 14px}
 .top{display:flex;justify-content:space-between;gap:16px;color:#4b6176;font-size:12px;text-transform:uppercase;letter-spacing:.8px}
 .cards,.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{padding:10px;border:1px solid #d7e0e8;text-align:left}
+th{background:#f2f5f8}
 .cards div,section,details{background:white;border:1px solid #d7e0e8;border-radius:12px;padding:18px;margin-bottom:14px}
 small{display:block;color:#4b6176}b{display:block;margin-top:5px}.lead{font-size:20px;font-weight:600}.muted{font-size:12px;color:#526477}
 article:target{background:#fff5d6;outline:3px solid #b58412;scroll-margin-top:16px}main{overflow-wrap:anywhere}details summary{font-weight:650;cursor:pointer}details article{border-top:1px solid #d7e0e8;padding-top:10px}
 pre{background:#f2f5f8;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:6px}
 a{color:#12668a}li{margin:8px 0}p{line-height:1.55}.gate{border-left:4px solid #0d7281;padding:10px 14px;background:#dcefed}
 @media(max-width:600px){main{padding:18px}.top{flex-direction:column}}
-</style></head><body><main>"""+heading+summary+"".join(sections.values())+"</main></body></html>"
-
+</style></head><body><main>"""+heading+summary+remediation_html+"".join(sections.values())+"</main></body></html>"
 
 def save(package, output, bundle):
     root=Path(output).resolve()
